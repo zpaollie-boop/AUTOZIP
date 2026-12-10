@@ -1,0 +1,38 @@
+/* ZIPAUTO - HUD nổi + overlay. Mọi style của giao diện chèn vào trang CRM nằm ở đây (không dùng inline style). */
+#scraper-control-ui {
+  position: fixed; bottom: 24px; right: 24px; min-width: 280px;
+  background: #090d16; border: 1px solid #1e293b; padding: 14px; border-radius: 12px;
+  box-shadow: 0 20px 35px -5px rgba(0,0,0,.7), 0 0 0 1px rgba(255,255,255,.05);
+  z-index: 2147483647; color: #f1f5f9; user-select: none;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+}
+#scraper-control-ui .hud-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; }
+#scraper-control-ui .hud-badge { font-size: 10px; font-weight: 800; background: rgba(245,158,11,.2); color: #fbbf24; padding: 2px 6px; border-radius: 4px; border: 1px solid rgba(245,158,11,.4); }
+#scraper-status { font-size: 11px; font-weight: 600; margin-bottom: 10px; color: #cbd5e1; line-height: 1.4; }
+#scraper-status.status-running { color: #34d399; }
+#scraper-status.status-paused { color: #fbbf24; }
+#scraper-control-ui .hud-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+#scraper-control-ui .hud-btn { background: #1e293b; border: 1px solid #334155; color: #f1f5f9; padding: 6px 10px; border-radius: 6px; font-size: 11px; font-weight: 700; cursor: pointer; }
+#scraper-control-ui .hud-btn:hover { background: #273449; }
+#scraper-control-ui .hud-btn-danger { background: rgba(239,68,68,.2); border-color: rgba(239,68,68,.4); color: #fca5a5; }
+#scraper-control-ui .hud-btn-retry { background: rgba(59,130,246,.25); border-color: rgba(59,130,246,.5); color: #93c5fd; }
+#scraper-control-ui .hud-btn-retry:hover { background: rgba(59,130,246,.4); }
+
+/* Overlay chờ thao tác */
+.zipauto-overlay {
+  position: fixed; z-index: 2147483647; background: #0d0f14; color: #cbd5e1; border: 1px solid var(--zo, #ef4444);
+  border-radius: 8px; padding: 14px 18px; box-shadow: 0 10px 30px rgba(0,0,0,.7);
+  font-family: -apple-system, system-ui, sans-serif; text-align: center; box-sizing: border-box;
+}
+.zipauto-dock { bottom: 20px; left: 50%; transform: translateX(-50%); min-width: 320px; }
+.zipauto-center { top: 50%; left: 50%; transform: translate(-50%, -50%); width: 520px; max-width: 94vw; border-width: 2px; border-radius: 10px; padding: 20px; text-align: left; }
+.tone-red { --zo: #ef4444; --zo-bg: rgba(220,38,38,.25); --zo-fg: #fca5a5; --zo-bd: rgba(220,38,38,.4); }
+.tone-blue { --zo: #3b82f6; --zo-bg: rgba(59,130,246,.25); --zo-fg: #93c5fd; --zo-bd: rgba(59,130,246,.4); }
+.tone-amber { --zo: #f59e0b; --zo-bg: rgba(245,158,11,.25); --zo-fg: #fbbf24; --zo-bd: rgba(245,158,11,.4); }
+.tone-green { --zo: #10b981; --zo-bg: rgba(16,185,129,.25); --zo-fg: #34d399; --zo-bd: rgba(16,185,129,.4); }
+.zo-title { font-size: 11.5px; color: #94a3b8; margin-bottom: 4px; }
+.zo-heading { font-size: 14px; font-weight: 700; color: var(--zo); margin-bottom: 10px; }
+.zo-line { font-size: 12px; margin-bottom: 12px; }
+.zo-textarea { width: 100%; height: 130px; background: #1e293b; color: #fbbf24; border: 1px solid #374151; border-radius: 6px; padding: 8px; font: 11px monospace; resize: none; box-sizing: border-box; }
+.zo-buttons { display: flex; gap: 10px; margin-top: 12px; }
+.zo-btn { flex: 1; padding: 9px; border-radius: 6px; font-size: 13px; font-weight: 600; cursor: pointer; background: var(--zo-bg); color: var(--zo-fg); border: 1px solid var(--zo-bd); }

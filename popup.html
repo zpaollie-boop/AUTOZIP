@@ -1,0 +1,131 @@
+<!doctype html>
+<html lang="vi">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>ZIPAUTO</title>
+    <link rel="stylesheet" href="popup.css" />
+  </head>
+  <body>
+    <main class="app">
+      <header class="top">
+        <svg class="logo" viewBox="0 0 128 128" aria-hidden="true">
+          <rect width="128" height="128" rx="30" fill="#16181D" />
+          <path fill="#EA4B1F" d="M66 14c4 20 26 32 26 62 0 22-13 38-30 38-19 0-30-14-30-32 0-14 7-22 13-31 2 9 7 14 13 15-5-18-3-34 8-52z" />
+          <path fill="#FFB224" d="M63 64c6 11 17 17 17 30 0 10-7 17-17 17s-17-7-17-17c0-10 9-16 17-30z" />
+        </svg>
+        <h1>ZIPAUTO</h1>
+      </header>
+
+      <p id="error-alert" class="error hidden" role="alert"><span id="error-message"></span></p>
+
+      <!-- Đang chạy -->
+      <section id="running-banner" class="run hidden" aria-live="polite">
+        <div class="run-head">
+          <div>
+            <strong id="running-title">—</strong>
+            <span id="running-brand" class="muted"></span>
+          </div>
+          <span id="running-sub" class="pct">0%</span>
+        </div>
+        <div class="bar"><div id="progress-bar-fill" class="bar-fill"></div></div>
+        <p id="progress-text" class="status">Sẵn sàng</p>
+        <div class="run-actions">
+          <button type="button" id="btn-pause" class="btn">Tạm dừng</button>
+          <button type="button" id="btn-stop" class="btn btn-danger">Dừng</button>
+        </div>
+      </section>
+
+      <!-- Thiết lập -->
+      <div id="setup">
+        <fieldset class="group">
+          <legend>Brand</legend>
+          <div class="seg seg-3" role="group" aria-label="Brand">
+            <button type="button" class="brand-btn" data-brand="122" id="brand-btn-122">BC118122</button>
+            <button type="button" class="brand-btn" data-brand="186" id="brand-btn-186">BC376186</button>
+            <button type="button" class="brand-btn" data-brand="592" id="brand-btn-592">BC180592</button>
+          </div>
+        </fieldset>
+
+        <fieldset class="group">
+          <legend>Ngày <span id="date-range-badge" class="muted"></span></legend>
+          <div class="seg seg-4" role="group" aria-label="Khoảng ngày">
+            <button type="button" class="preset-btn" data-preset="today">Hôm nay</button>
+            <button type="button" class="preset-btn" data-preset="yesterday">Hôm qua</button>
+            <button type="button" class="preset-btn" data-preset="last_month">Tháng trước</button>
+            <button type="button" class="preset-btn" data-preset="custom">Tùy chọn</button>
+          </div>
+          <div id="custom-date-inputs" class="pair hidden">
+            <label>Từ <input type="date" id="date-from" class="input" /></label>
+            <label>Đến <input type="date" id="date-to" class="input" /></label>
+          </div>
+          <p id="single-date-warning" class="hint warn hidden"></p>
+        </fieldset>
+
+        <fieldset class="group">
+          <legend>Dữ liệu</legend>
+          <div class="links">
+            <button type="button" id="btn-select-all" class="link">Chọn tất cả</button>
+            <button type="button" id="btn-clear-all" class="link">Bỏ chọn</button>
+          </div>
+          <div class="modules" id="modules-list"></div>
+        </fieldset>
+
+        <!-- Module 13 -->
+        <section id="custom-data-box" class="custom hidden">
+          <h2>Custom Data</h2>
+          <fieldset class="group">
+            <legend>Ngày lấy</legend>
+            <div class="chips" id="custom-dates-grid">
+              <button type="button" class="range-pill" data-range="TODAY">Hôm nay</button>
+              <button type="button" class="range-pill" data-range="YESTERDAY">Hôm qua</button>
+              <button type="button" class="range-pill" data-range="1_MONTH">30 ngày</button>
+              <button type="button" class="range-pill" data-range="THIS_MONTH">Tháng này</button>
+              <button type="button" class="range-pill" data-range="LAST_MONTH">Tháng trước</button>
+              <button type="button" class="range-pill" data-range="FROM_TO">Khoảng ngày</button>
+              <button type="button" class="range-pill" data-range="ALL">Tất cả</button>
+            </div>
+            <div id="from-to-inputs" class="pair hidden">
+              <label>Từ <input type="text" id="custom-from-dt" class="input" placeholder="YYYY-MM-DD HH:MM" /></label>
+              <label>Đến <input type="text" id="custom-to-dt" class="input" placeholder="YYYY-MM-DD HH:MM" /></label>
+            </div>
+          </fieldset>
+
+          <fieldset class="group">
+            <legend>Cột</legend>
+            <div class="links">
+              <button type="button" id="btn-select-all-fields" class="link">Chọn tất cả</button>
+              <button type="button" id="btn-clear-fields" class="link">Bỏ chọn</button>
+            </div>
+            <div class="fields" id="custom-fields-grid"></div>
+          </fieldset>
+
+          <fieldset class="group">
+            <legend>UID <span id="uid-count-badge" class="muted">0</span></legend>
+            <div class="links">
+              <button type="button" id="btn-paste-uids" class="link">Dán từ clipboard</button>
+              <button type="button" id="btn-clear-uids" class="link">Xóa</button>
+            </div>
+            <textarea id="custom-uid-text" class="input uids" rows="3" placeholder="Mỗi dòng một UID"></textarea>
+          </fieldset>
+        </section>
+
+        <button type="button" id="btn-start" class="btn-start">Chạy</button>
+      </div>
+
+      <details class="log">
+        <summary>Nhật ký</summary>
+        <div id="log-box" class="log-stream"></div>
+      </details>
+
+      <footer class="foot">
+        <button type="button" id="btn-google-auth" class="link">Đăng nhập Google</button>
+        <button type="button" id="btn-open-options" class="link">Cài đặt Sheet</button>
+      </footer>
+    </main>
+
+    <script src="../shared/config.js"></script>
+    <script src="../shared/date-utils.js"></script>
+    <script src="popup.js"></script>
+  </body>
+</html>
