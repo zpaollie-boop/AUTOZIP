@@ -3,18 +3,23 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>ZIPAUTO</title>
+    <title>ZIPAUTO v3</title>
     <link rel="stylesheet" href="popup.css" />
   </head>
   <body>
     <main class="app">
       <header class="top">
-        <svg class="logo" viewBox="0 0 128 128" aria-hidden="true">
-          <rect width="128" height="128" rx="30" fill="#16181D" />
-          <path fill="#EA4B1F" d="M66 14c4 20 26 32 26 62 0 22-13 38-30 38-19 0-30-14-30-32 0-14 7-22 13-31 2 9 7 14 13 15-5-18-3-34 8-52z" />
-          <path fill="#FFB224" d="M63 64c6 11 17 17 17 30 0 10-7 17-17 17s-17-7-17-17c0-10 9-16 17-30z" />
-        </svg>
-        <h1>ZIPAUTO</h1>
+        <div class="brand-title">
+          <svg class="logo" viewBox="0 0 128 128" aria-hidden="true">
+            <rect width="128" height="128" rx="30" fill="#16181D" />
+            <path fill="#EA4B1F" d="M66 14c4 20 26 32 26 62 0 22-13 38-30 38-19 0-30-14-30-32 0-14 7-22 13-31 2 9 7 14 13 15-5-18-3-34 8-52z" />
+            <path fill="#FFB224" d="M63 64c6 11 17 17 17 30 0 10-7 17-17 17s-17-7-17-17c0-10 9-16 17-30z" />
+          </svg>
+          <div>
+            <h1>ZIPAUTO <span class="ver">v3</span></h1>
+          </div>
+        </div>
+        <button type="button" id="btn-open-options-top" class="icon-btn" title="Mở Settings Studio (Domain, Flow, Data, Sheets)">⚙ Cài đặt</button>
       </header>
 
       <p id="error-alert" class="error hidden" role="alert"><span id="error-message"></span></p>
@@ -40,15 +45,11 @@
       <div id="setup">
         <fieldset class="group">
           <legend>Brand</legend>
-          <div class="seg seg-3" role="group" aria-label="Brand">
-            <button type="button" class="brand-btn" data-brand="122" id="brand-btn-122">BC118122</button>
-            <button type="button" class="brand-btn" data-brand="186" id="brand-btn-186">BC376186</button>
-            <button type="button" class="brand-btn" data-brand="592" id="brand-btn-592">BC180592</button>
-          </div>
+          <div class="seg-wrap" id="brand-list" role="group" aria-label="Brand"></div>
         </fieldset>
 
         <fieldset class="group">
-          <legend>Ngày <span id="date-range-badge" class="muted"></span></legend>
+          <legend>Ngày <span id="date-range-badge" class="badge-pill"></span></legend>
           <div class="seg seg-4" role="group" aria-label="Khoảng ngày">
             <button type="button" class="preset-btn" data-preset="today">Hôm nay</button>
             <button type="button" class="preset-btn" data-preset="yesterday">Hôm qua</button>
@@ -63,18 +64,21 @@
         </fieldset>
 
         <fieldset class="group">
-          <legend>Dữ liệu</legend>
-          <div class="links">
-            <button type="button" id="btn-select-all" class="link">Chọn tất cả</button>
-            <button type="button" id="btn-clear-all" class="link">Bỏ chọn</button>
+          <div class="group-bar">
+            <legend>Dữ liệu & Flows <span id="mod-count-badge" class="muted"></span></legend>
+            <div class="links">
+              <button type="button" id="btn-select-all" class="link">Tất cả</button>
+              <button type="button" id="btn-clear-all" class="link">Bỏ chọn</button>
+            </div>
           </div>
+          <input type="search" id="module-search" class="input search-input" placeholder="Tìm nhanh module / flow / sheet..." />
           <div class="modules" id="modules-list"></div>
         </fieldset>
 
-        <!-- Module 13 -->
+        <!-- Module 13 / UID Input -->
         <section id="custom-data-box" class="custom hidden">
-          <h2>Custom Data</h2>
-          <fieldset class="group">
+          <h2>Cấu hình UID & Custom Data</h2>
+          <fieldset class="group" id="custom-dates-group">
             <legend>Ngày lấy</legend>
             <div class="chips" id="custom-dates-grid">
               <button type="button" class="range-pill" data-range="TODAY">Hôm nay</button>
@@ -91,20 +95,24 @@
             </div>
           </fieldset>
 
-          <fieldset class="group">
-            <legend>Cột</legend>
-            <div class="links">
-              <button type="button" id="btn-select-all-fields" class="link">Chọn tất cả</button>
-              <button type="button" id="btn-clear-fields" class="link">Bỏ chọn</button>
+          <fieldset class="group" id="custom-fields-group">
+            <div class="group-bar">
+              <legend>Cột</legend>
+              <div class="links">
+                <button type="button" id="btn-select-all-fields" class="link">Tất cả</button>
+                <button type="button" id="btn-clear-fields" class="link">Bỏ chọn</button>
+              </div>
             </div>
             <div class="fields" id="custom-fields-grid"></div>
           </fieldset>
 
           <fieldset class="group">
-            <legend>UID <span id="uid-count-badge" class="muted">0</span></legend>
-            <div class="links">
-              <button type="button" id="btn-paste-uids" class="link">Dán từ clipboard</button>
-              <button type="button" id="btn-clear-uids" class="link">Xóa</button>
+            <div class="group-bar">
+              <legend>Danh sách UID <span id="uid-count-badge" class="badge-pill">0</span></legend>
+              <div class="links">
+                <button type="button" id="btn-paste-uids" class="link">Dán clipboard</button>
+                <button type="button" id="btn-clear-uids" class="link">Xóa</button>
+              </div>
             </div>
             <textarea id="custom-uid-text" class="input uids" rows="3" placeholder="Mỗi dòng một UID"></textarea>
           </fieldset>
@@ -114,13 +122,13 @@
       </div>
 
       <details class="log">
-        <summary>Nhật ký</summary>
+        <summary>Nhật ký hoạt động</summary>
         <div id="log-box" class="log-stream"></div>
       </details>
 
       <footer class="foot">
         <button type="button" id="btn-google-auth" class="link">Đăng nhập Google</button>
-        <button type="button" id="btn-open-options" class="link">Cài đặt Sheet</button>
+        <button type="button" id="btn-open-options" class="link">Settings Studio</button>
       </footer>
     </main>
 

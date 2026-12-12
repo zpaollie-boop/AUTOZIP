@@ -1,9 +1,10 @@
-/** Chuyển module tiếp theo trong hàng đợi (điều hướng ngay trong tab) và kết thúc run. */
+/** Chuyển module tiếp theo trong hàng đợi và kết thúc run. */
 (function (Z) {
   const { state } = Z;
 
   async function finalizeModuleAndContinue() {
     if (state.isStopped) return;
+    await ZIPAUTO_CONFIG.ready();
     const { SCRAPER_STATE: cur } = await chrome.storage.local.get('SCRAPER_STATE');
     if (!cur || !cur.isRunning || cur.isStopped) { Z.haltRun(); return; }
 
@@ -23,7 +24,7 @@
       const taskState = {
         isRunning: true, isPaused: false, isStopped: false,
         brand: state.brandId, moduleQueue: state.moduleQueue,
-        currentModuleIndex: next, module: nextModule, step: def.step,
+        currentModuleIndex: next, module: nextModule, step: def.step || 'FILL_FORM_AND_SCRAPE',
         dateRange: state.dateRange, customConfig: state.customConfig,
         dataBuffer: {}, targetTabId: cur.targetTabId,
         progressPercent: Math.round((next / state.moduleQueue.length) * 100),
@@ -34,7 +35,7 @@
       return;
     }
 
-    alert('🎉 Đã cào và đẩy dữ liệu hoàn tất toàn bộ các module!');
+    alert('🎉 Đã cào và xuất dữ liệu hoàn tất toàn bộ các module!');
     state.isRunning = false;
     await chrome.storage.local.remove(['SCRAPER_STATE']);
     const ui = document.getElementById('scraper-control-ui');
@@ -42,7 +43,6 @@
     chrome.runtime.sendMessage({ action: 'CLOSE_CURRENT_TAB' });
   }
 
-  /** Đăng ký handler cho 1 module: register('Module_X', runFn, { firstUrl }) */
   function registerModule(name, run, extras) {
     Z.modules[name] = Object.assign(run, extras || {});
   }

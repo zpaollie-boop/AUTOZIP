@@ -1,38 +1,64 @@
 {
   "manifest_version": 3,
   "name": "ZIPAUTO CRM Scraper Pro",
-  "version": "2.1.3",
-  "description": "Tự động hóa cào dữ liệu CRM đa dịch vụ, hỗ trợ Passkey/Yubico OTP và đẩy lên Google Sheets API v4",
-  "permissions": ["storage", "identity", "clipboardWrite"],
+  "version": "3.0.0",
+  "description": "Tự động hóa cào dữ liệu CRM đa dịch vụ, tùy biến Domain/Flow/Data/Sheets toàn diện, gọn nhẹ và hỗ trợ Passkey/OTP",
+  "permissions": [
+    "storage",
+    "identity",
+    "clipboardWrite",
+    "scripting"
+  ],
   "host_permissions": [
     "https://sheets.googleapis.com/*",
     "*://*.zbetd.com/*",
     "*://*.d002d.com/*",
     "*://*.cpbackend.com/*"
   ],
+  "optional_host_permissions": [
+    "*://*/*"
+  ],
   "oauth2": {
-    "client_id": "394487740810-u2is50gcokir8fa143iuodv4aoob0304.apps.googleusercontent.com",
-    "scopes": ["https://www.googleapis.com/auth/spreadsheets"]
+    "client_id": "565336464209-970bjs9g7ekoebpv7f3rpvluqdjrqbfj.apps.googleusercontent.com",
+    "scopes": [
+      "https://www.googleapis.com/auth/spreadsheets"
+    ]
   },
-  "background": { "service_worker": "background/service-worker.js" },
+  "background": {
+    "service_worker": "background/service-worker.js"
+  },
   "action": {
     "default_popup": "popup/popup.html",
-    "default_title": "ZIPAUTO Scraper Pro",
-    "default_icon": { "16": "icons/icon16.png", "48": "icons/icon48.png", "128": "icons/icon128.png" }
+    "default_title": "ZIPAUTO Scraper Pro v3",
+    "default_icon": {
+      "16": "icons/icon16.png",
+      "48": "icons/icon48.png",
+      "128": "icons/icon128.png"
+    }
   },
   "options_page": "options/options.html",
-  "icons": { "16": "icons/icon16.png", "48": "icons/icon48.png", "128": "icons/icon128.png" },
+  "icons": {
+    "16": "icons/icon16.png",
+    "48": "icons/icon48.png",
+    "128": "icons/icon128.png"
+  },
   "content_scripts": [
     {
-      "matches": ["*://*.zbetd.com/*", "*://*.d002d.com/*", "*://*.cpbackend.com/*"],
+      "matches": [
+        "*://*.zbetd.com/*",
+        "*://*.d002d.com/*",
+        "*://*.cpbackend.com/*"
+      ],
       "js": [
         "shared/config.js",
         "shared/date-utils.js",
+        "shared/transformer.js",
         "content/core/namespace.js",
         "content/core/runtime.js",
         "content/core/hud.js",
         "content/core/dom.js",
         "content/core/navigation.js",
+        "content/modules/custom-flow.js",
         "content/modules/report-modules.js",
         "content/modules/finance-modules.js",
         "content/modules/phieu-ban-loi.js",
@@ -45,7 +71,9 @@
         "content/modules/user-analytics.js",
         "content/core/engine.js"
       ],
-      "css": ["content/content.css"],
+      "css": [
+        "content/content.css"
+      ],
       "run_at": "document_idle"
     }
   ]

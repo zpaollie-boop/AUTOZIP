@@ -3,41 +3,183 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Cài đặt ZIPAUTO</title>
-    <style>
-      :root { --bg:#fbfbfa; --ink:#16181d; --muted:#6b7280; --line:#e4e5e8; --field:#f2f3f4; --accent:#ea4b1f; --ok:#15803d; --err:#b42318; color-scheme: light dark; }
-      @media (prefers-color-scheme: dark) { :root { --bg:#14161a; --ink:#eceef1; --muted:#9298a3; --line:#272a31; --field:#1e2127; --accent:#f0592a; --ok:#4ade80; --err:#f97066; } }
-      * { box-sizing: border-box; }
-      body { margin: 0; background: var(--bg); color: var(--ink); font: 14px/1.5 system-ui, "Segoe UI", Roboto, sans-serif; }
-      main { max-width: 520px; margin: 0 auto; padding: 40px 20px; }
-      h1 { font-size: 18px; margin: 0 0 24px; }
-      label { display: block; margin-bottom: 16px; font-weight: 600; }
-      label span { display: block; margin-bottom: 6px; }
-      input { width: 100%; padding: 8px 10px; border: 1px solid transparent; border-radius: 8px; background: var(--field); color: var(--ink); font: 12px ui-monospace, Consolas, monospace; }
-      input:focus { outline: none; border-color: var(--accent); }
-      .actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 24px; }
-      button { padding: 8px 14px; border-radius: 8px; border: 1px solid var(--line); background: transparent; color: var(--ink); font: inherit; font-weight: 600; cursor: pointer; }
-      button:hover { background: var(--field); }
-      button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
-      button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-      .msg { margin-top: 16px; min-height: 1.5em; font-weight: 600; }
-      .msg.success { color: var(--ok); } .msg.error { color: var(--err); }
-    </style>
+    <title>ZIPAUTO v3 — Settings Studio</title>
+    <link rel="stylesheet" href="options.css" />
   </head>
   <body>
-    <main>
-      <h1>Google Sheet theo brand</h1>
-      <label><span>BC118122</span><input type="text" id="sheet-122" spellcheck="false" /></label>
-      <label><span>BC376186</span><input type="text" id="sheet-186" spellcheck="false" /></label>
-      <label><span>BC180592</span><input type="text" id="sheet-592" spellcheck="false" /></label>
-      <div class="actions">
-        <button type="button" id="btn-save" class="primary">Lưu</button>
-        <button type="button" id="btn-test">Kiểm tra quyền Sheets</button>
-        <button type="button" id="btn-clear-pass">Xóa mật khẩu CPBackend</button>
-      </div>
-      <div id="save-msg" class="msg" role="status"></div>
-    </main>
+    <div class="shell">
+      <aside class="sidebar">
+        <div class="brand-head">
+          <svg class="logo" viewBox="0 0 128 128" aria-hidden="true">
+            <rect width="128" height="128" rx="30" fill="#16181D" />
+            <path fill="#EA4B1F" d="M66 14c4 20 26 32 26 62 0 22-13 38-30 38-19 0-30-14-30-32 0-14 7-22 13-31 2 9 7 14 13 15-5-18-3-34 8-52z" />
+            <path fill="#FFB224" d="M63 64c6 11 17 17 17 30 0 10-7 17-17 17s-17-7-17-17c0-10 9-16 17-30z" />
+          </svg>
+          <div>
+            <h1>ZIPAUTO Studio</h1>
+            <p class="sub">Cấu hình động v3.0</p>
+          </div>
+        </div>
+
+        <nav class="nav" role="tablist">
+          <button type="button" class="nav-btn active" data-tab="brands">🌐 Domain & Brand</button>
+          <button type="button" class="nav-btn" data-tab="flows">⚡ Flows, URL & Steps</button>
+          <button type="button" class="nav-btn" data-tab="data">🔧 Input & Xử lý Data</button>
+          <button type="button" class="nav-btn" data-tab="sheets">📊 Output & File Sheets</button>
+          <button type="button" class="nav-btn" data-tab="backup">💾 Sao lưu & Hệ thống</button>
+        </nav>
+
+        <div class="sidebar-foot">
+          <button type="button" id="btn-save-all" class="btn primary full">💾 Lưu toàn bộ cấu hình</button>
+          <div id="toast" class="toast" role="status"></div>
+        </div>
+      </aside>
+
+      <main class="content">
+        <!-- TAB 1: BRAND & DOMAIN -->
+        <section class="panel active" id="tab-brands">
+          <div class="panel-head">
+            <div>
+              <h2>Domain & Brand</h2>
+              <p class="desc">Thêm, sửa, xóa Brand, Report Host, Admin Host và các Domain tùy biến.</p>
+            </div>
+            <div class="head-actions">
+              <button type="button" id="btn-grant-domains" class="btn">🔓 Cấp quyền Domain mới</button>
+              <button type="button" id="btn-add-brand" class="btn primary">+ Thêm Brand</button>
+            </div>
+          </div>
+
+          <div id="brands-container" class="card-list"></div>
+
+          <div class="card">
+            <h3>Domain bổ sung & CPBackend</h3>
+            <div class="grid-2">
+              <label class="field">
+                <span>URL CPBackend Tickets (Module 08)</span>
+                <input type="text" id="cpbackend-url" class="input mono" placeholder="https://brand.cpbackend.com/brand-bo/tickets" />
+              </label>
+              <label class="field">
+                <span>Danh sách Domain mở rộng (mỗi dòng 1 domain/URL)</span>
+                <textarea id="custom-domains-text" class="input mono" rows="3" placeholder="https://crm.example.com&#10;https://report.example.com"></textarea>
+              </label>
+            </div>
+          </div>
+        </section>
+
+        <!-- TAB 2: FLOWS, URL, PATH, QUERY & STEPS -->
+        <section class="panel" id="tab-flows">
+          <div class="panel-head">
+            <div>
+              <h2>Flows, URL, Path, Truy vấn & Các bước chi tiết</h2>
+              <p class="desc">Tùy chỉnh mọi module có sẵn hoặc tạo Flow cào dữ liệu mới hoàn toàn.</p>
+            </div>
+            <div class="head-actions">
+              <button type="button" id="btn-add-flow" class="btn primary">+ Tạo Flow mới</button>
+            </div>
+          </div>
+
+          <div class="split-layout">
+            <div class="split-left">
+              <input type="search" id="flow-filter" class="input" placeholder="Lọc module / flow..." />
+              <div id="flows-list" class="flow-list"></div>
+            </div>
+            <div class="split-right" id="flow-editor">
+              <div class="empty-state">Chọn một Module/Flow bên trái để chỉnh sửa, hoặc bấm "+ Tạo Flow mới".</div>
+            </div>
+          </div>
+        </section>
+
+        <!-- TAB 3: INPUT & XỬ LÝ DATA -->
+        <section class="panel" id="tab-data">
+          <div class="panel-head">
+            <div>
+              <h2>Input Data & Quy tắc Xử lý Dữ liệu (Transform)</h2>
+              <p class="desc">Thiết lập nguồn Input và quy tắc làm sạch, lọc dòng, thay thế, chuyển đổi ngày/số cho từng Module.</p>
+            </div>
+          </div>
+
+          <div class="card">
+            <label class="field inline-select">
+              <span>Chọn Module / Flow cần cấu hình:</span>
+              <select id="data-module-select" class="input"></select>
+            </label>
+          </div>
+
+          <div id="data-editor" class="stack"></div>
+        </section>
+
+        <!-- TAB 4: OUTPUT & FILE SHEETS -->
+        <section class="panel" id="tab-sheets">
+          <div class="panel-head">
+            <div>
+              <h2>Quản lý File Google Sheets & Đích Output</h2>
+              <p class="desc">Thêm, sửa, xóa nhiều File Google Sheet và chọn đích xuất (Google Sheets, CSV, JSON, Clipboard) cho từng Module.</p>
+            </div>
+            <div class="head-actions">
+              <button type="button" id="btn-test-oauth" class="btn">🔑 Kiểm tra OAuth Sheets</button>
+              <button type="button" id="btn-add-sheet" class="btn primary">+ Thêm File Sheet</button>
+            </div>
+          </div>
+
+          <div class="card">
+            <h3>Danh sách File Google Sheets</h3>
+            <div id="sheets-list" class="stack-sm"></div>
+          </div>
+
+          <div class="card">
+            <h3>Định tuyến Output theo từng Module</h3>
+            <div class="table-wrap">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th>Module</th>
+                    <th>Loại Output</th>
+                    <th>File Sheet đích</th>
+                    <th>Tên Tab Sheet</th>
+                    <th>Chế độ ghi</th>
+                    <th>Định dạng</th>
+                  </tr>
+                </thead>
+                <tbody id="output-mapping-body"></tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <!-- TAB 5: BACKUP & SYSTEM -->
+        <section class="panel" id="tab-backup">
+          <div class="panel-head">
+            <div>
+              <h2>Sao lưu, Khôi phục & Hệ thống</h2>
+              <p class="desc">Xuất toàn bộ cấu hình ra file JSON để chia sẻ team hoặc khôi phục lại bất cứ lúc nào.</p>
+            </div>
+          </div>
+
+          <div class="grid-2">
+            <div class="card">
+              <h3>Xuất / Nhập cấu hình (JSON)</h3>
+              <p class="muted">Bao gồm toàn bộ Brands, Domains, Flows, Steps, Transform Rules và danh sách File Sheets.</p>
+              <div class="btn-row">
+                <button type="button" id="btn-export-json" class="btn primary">⬇ Tải file JSON</button>
+                <label class="btn file-btn">⬆ Nhập file JSON<input type="file" id="import-json-file" accept=".json" hidden /></label>
+              </div>
+            </div>
+
+            <div class="card">
+              <h3>Bảo mật & Khôi phục mặc định</h3>
+              <p class="muted">Xóa mật khẩu CPBackend đã lưu hoặc đưa toàn bộ cấu hình về trạng thái gốc v3.</p>
+              <div class="btn-row">
+                <button type="button" id="btn-clear-pass" class="btn">🗑 Xóa mật khẩu CPBackend</button>
+                <button type="button" id="btn-reset-default" class="btn danger">↺ Khôi phục mặc định</button>
+              </div>
+            </div>
+          </div>
+        </section>
+      </main>
+    </div>
+
     <script src="../shared/config.js"></script>
+    <script src="../shared/date-utils.js"></script>
     <script src="options.js"></script>
   </body>
 </html>

@@ -5,9 +5,9 @@
   const { YUBI_LINE, checkAppStates, finalizeModuleAndContinue, saveTaskState, sendDataToBackEnd, sleep, waitForElement, waitForUser } = Z;
 
 
-  // Cấu trúc map cột mới (13 cột từ A đến M)
+  // Cấu trúc map cột mới (14 cột từ A đến N)
   const CUSTOM_FIELD_COLS = {
-      register_date: ['B'],
+      register_date: ['B', 'N'], // Ngày đăng ký (B) + Ngày đăng nhập gần nhất (N)
       game_id: ['C', 'D'],       // Cột 1 và 2 của table
       game_big_win: ['E', 'F'],  // Cột 3 và 4 của table
       game_table_1: ['C'],
@@ -24,7 +24,8 @@
 
   // Mỗi bước lấy những cột nào trong cấu trúc mới
   const CUSTOM_STEP_COLS = {
-      INFO: ['B'],
+      SEARCH_USER: [],
+      INFO: ['B', 'N'],                        // Ngày đăng ký (B) + Ngày đăng nhập (N)
       SUM_BET: ['C', 'D', 'E', 'F', 'I', 'J'], // 4 cột table game + Doanh thu (I) + Thắng thua (J)
       TRAN_ES: ['G', 'H', 'K', 'L'],           // Nạp (G), Rút (H), Ridecom (K), KM (L)
       BALANCE: ['G', 'H', 'K', 'L']
@@ -43,7 +44,8 @@
       J: 9,  // Thắng Thua
       K: 10, // Ridecom
       L: 11, // Khuyến mãi khác
-      M: 12  // Khoảng ngày (DateRange)
+      M: 12, // Khoảng ngày (DateRange)
+      N: 13  // Ngày đăng nhập gần nhất (title)
   };
 
   // Hằng số gán lỗi = 0
@@ -63,7 +65,11 @@
   };
 
   const CUSTOM_SEL = {
+      searchInput: '#fr-searchuser > div > div:nth-child(1) > div:nth-child(1) > div.w-100 > input',
+      searchSubmit: '#fr-searchuser > div > div:nth-child(3) > div:nth-child(1) > button',
+      detailLink: 'a.text-refer[title="Xem chi tiết"], a.text-refer[href*="/admin/user/view_es/"]',
       info: '#info > div > div.flex.mt-4 > div > div.panel-v2-body > div > div:nth-child(1) > div.user-item-content > div',
+      loginTime: 'div.user-item-data.whitespace-nowrap[title]',
       sumFlag: '#userSumBetTable > tbody > tr:nth-child(1) > td:nth-child(4)',
       sumG: '#userSumBetTable > tfoot > tr > th:nth-child(3)',
       sumH: '#userSumBetTable > tfoot > tr > th:nth-child(4) > span, #userSumBetTable > tfoot > tr > th:nth-child(4)'
@@ -77,19 +83,29 @@
       const wanted = customWantedCols(cfg);
       const need = (cols) => cols.some(c => wanted.has(c));
       const steps = [];
-      if (need(CUSTOM_STEP_COLS.INFO)) steps.push('INFO');
-      if (need(CUSTOM_STEP_COLS.SUM_BET)) steps.push('SUM_BET');
+      const needInfo = need(CUSTOM_STEP_COLS.INFO);
+      const needSumBet = need(CUSTOM_STEP_COLS.SUM_BET);
+      const needBalance = need(CUSTOM_STEP_COLS.TRAN_ES) && dateOption === 'ALL';
+      if (needInfo || needSumBet || needBalance) steps.push('SEARCH_USER');
+      if (needInfo) steps.push('INFO');
+      if (needSumBet) steps.push('SUM_BET');
       if (need(CUSTOM_STEP_COLS.TRAN_ES)) steps.push(dateOption === 'ALL' ? 'BALANCE' : 'TRAN_ES');
       return steps;
   }
 
-  function customBuildUrl(brand, uid, step) {
+  function appendTabParam(baseUrl, tabName) {
+      const sep = baseUrl.includes('?') ? '&' : '?';
+      return `${baseUrl}${sep}tab_active=${tabName}`;
+  }
+
+  function customBuildUrl(brand, uid, step, userDetailUrl) {
       const domain = (ZIPAUTO_CONFIG.BRANDS[brand] || {}).adminHost;
       if (!domain) return null;
-      const user = `${domain}/admin/user/view_es/i.html?icl=${encodeURIComponent(uid)}`;
+      if (step === 'SEARCH_USER') return `${domain}/admin/user/index.html`;
+      const user = userDetailUrl || `${domain}/admin/user/view_es/i.html?icl=${encodeURIComponent(uid)}`;
       if (step === 'INFO') return user;
-      if (step === 'SUM_BET') return `${user}&tab_active=sum_bet`;
-      if (step === 'BALANCE') return `${user}&tab_active=balance`;
+      if (step === 'SUM_BET') return appendTabParam(user, 'sum_bet');
+      if (step === 'BALANCE') return appendTabParam(user, 'balance');
       if (step === 'TRAN_ES') return `${domain}/admin/tran_es/index.html`;
       return null;
   }
@@ -104,11 +120,22 @@
       return null;
   }
 
-  function customIsOnStepPage(step, uid) {
+  function customIsOnStepPage(step, uid, userDetailUrl) {
       const path = window.location.pathname;
       const q = new URLSearchParams(window.location.search);
+      if (step === 'SEARCH_USER') return path.includes('/admin/user/index.html');
       if (step === 'TRAN_ES') return path.includes('/admin/tran_es/');
-      if (!path.includes('/admin/user/view_es/') || q.get('icl') !== String(uid)) return false;
+      if (!path.includes('/admin/user/view_es/')) return false;
+
+      if (userDetailUrl) {
+          try {
+              const expectedRef = new URL(userDetailUrl, window.location.origin).searchParams.get('ref');
+              if (expectedRef && q.get('ref') !== expectedRef) return false;
+          } catch (_) {}
+      } else if (q.get('icl') !== String(uid)) {
+          return false;
+      }
+
       const tab = q.get('tab_active');
       if (step === 'INFO') return !tab;
       if (step === 'SUM_BET') return tab === 'sum_bet';
@@ -312,7 +339,7 @@
               jobs.push({ uid, dateOption });
           }
       }
-      return { jobs, jobIndex: 0, steps: null, stepIndex: 0, row: null, retry: 0 };
+      return { jobs, jobIndex: 0, steps: null, stepIndex: 0, row: null, retry: 0, userUrlMap: {} };
   }
 
   function customEnterJob(c, cfg) {
@@ -320,7 +347,7 @@
       c.steps = customBuildSteps(cfg, job.dateOption);
       c.stepIndex = 0;
       c.retry = 0;
-      c.row = Array(13).fill(''); // 13 cột từ A đến M
+      c.row = Array(14).fill(''); // 14 cột từ A đến N
       c.row[CUSTOM_COL_INDEX.A] = job.uid;
       c.row[CUSTOM_COL_INDEX.M] = job.dateOption === 'FROM_TO'
           ? `${cfg.customFromDate || ''} ~ ${cfg.customToDate || ''}`.trim()
@@ -402,8 +429,17 @@
           const step = c.steps[c.stepIndex];
           setStatus(`[Custom ${c.jobIndex + 1}/${c.jobs.length}] UID ${job.uid} • ${job.dateOption} • ${step}`);
 
-          if (!customIsOnStepPage(step, job.uid)) {
-              const url = customBuildUrl(ts.brand, job.uid, step);
+          if (!c.userUrlMap) c.userUrlMap = {};
+          const userDetailUrl = c.userUrlMap[job.uid] || null;
+
+          // Nếu bước SEARCH_USER đã có sẵn link chi tiết của UID này -> bỏ qua, sang bước tiếp theo
+          if (step === 'SEARCH_USER' && userDetailUrl) {
+              await stepDone();
+              continue;
+          }
+
+          if (!customIsOnStepPage(step, job.uid, userDetailUrl)) {
+              const url = customBuildUrl(ts.brand, job.uid, step, userDetailUrl);
               if (!url) {
                   alert(`Custom Data: không dựng được URL cho brand ${ts.brand}`);
                   return;
@@ -413,7 +449,46 @@
               return;
           }
 
-          // ---- Bước INFO: Bdata (Ngày đăng ký) ----
+          // ---- Bước 0 SEARCH_USER: Mở /admin/user/index.html -> điền UID -> submit -> lấy href chi tiết ----
+          if (step === 'SEARCH_USER') {
+              const inputEl = await customTryWait(CUSTOM_SEL.searchInput, 10000);
+              const submitBtn = await customTryWait(CUSTOM_SEL.searchSubmit, 10000);
+              if (!inputEl || !submitBtn) {
+                  if (await retryOrFail(step) === 'RELOAD') return;
+                  continue;
+              }
+
+              customSetInput(inputEl, String(job.uid));
+              await sleep(300);
+              submitBtn.click();
+
+              // Chờ link kết quả a.text-refer xuất hiện
+              let foundHref = null;
+              const endWait = Date.now() + 10000;
+              while (Date.now() < endWait) {
+                  await checkAppStates();
+                  const links = Array.from(document.querySelectorAll(CUSTOM_SEL.detailLink));
+                  const matched = links.find((a) => a.textContent.trim() === String(job.uid))
+                      || links.find((a) => a.textContent.includes(String(job.uid)))
+                      || links[0];
+                  if (matched && matched.getAttribute('href')) {
+                      foundHref = new URL(matched.getAttribute('href'), window.location.origin).href;
+                      break;
+                  }
+                  await sleep(350);
+              }
+
+              if (!foundHref) {
+                  if (await retryOrFail(step) === 'RELOAD') return;
+                  continue;
+              }
+
+              c.userUrlMap[job.uid] = foundHref;
+              await stepDone();
+              continue;
+          }
+
+          // ---- Bước 1 INFO: B (Ngày đăng ký) + N (Ngày đăng nhập từ title) ----
           if (step === 'INFO') {
               const text = await customWaitText(CUSTOM_SEL.info, 10000);
               if (!text) {
@@ -421,6 +496,15 @@
                   continue;
               }
               put('B', text);
+
+              // Đọc ngày đăng nhập từ thuộc tính title của div.user-item-data.whitespace-nowrap
+              const loginDivs = Array.from(document.querySelectorAll(CUSTOM_SEL.loginTime));
+              const dtRegex = /\d{1,2}:\d{2}(?::\d{2})?\s+\d{1,2}\/\d{1,2}\/\d{4}/;
+              const loginEl = loginDivs.find((d) => dtRegex.test((d.getAttribute('title') || '').trim()))
+                  || loginDivs.find((d) => (d.getAttribute('title') || '').trim() !== '');
+              const loginTitle = loginEl ? loginEl.getAttribute('title').trim() : '';
+              put('N', loginTitle);
+
               await stepDone();
               continue;
           }

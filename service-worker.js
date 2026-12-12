@@ -1,4 +1,4 @@
-/** ZIPAUTO CRM Scraper Pro - Service Worker (MV3). Chỉ định tuyến message; logic ở session.js / sheets.js. */
+/** ZIPAUTO CRM Scraper Pro v3 - Service Worker (MV3). Định tuyến message + đăng ký dynamic content scripts cho custom domains. */
 function loadWorkerScripts(...dependencyGroups) {
   for (const group of dependencyGroups) {
     let loaded = false;
@@ -20,21 +20,82 @@ function loadWorkerScripts(...dependencyGroups) {
 }
 
 loadWorkerScripts(
-  ['/shared/config.js', '../shared/config.js', 'shared/config.js', '/config.js', 'config.js'],
-  ['/shared/date-utils.js', '../shared/date-utils.js', 'shared/date-utils.js', '/date-utils.js', 'date-utils.js'],
-  ['/shared/transformer.js', '../shared/transformer.js', 'shared/transformer.js', '/transformer.js', 'transformer.js'],
-  ['/background/sheets.js', 'sheets.js', '../background/sheets.js', '/sheets.js'],
-  ['/background/session.js', 'session.js', '../background/session.js', '/session.js']
+  ['/shared/config.js', '../shared/config.js', 'shared/config.js'],
+  ['/shared/date-utils.js', '../shared/date-utils.js', 'shared/date-utils.js'],
+  ['/shared/transformer.js', '../shared/transformer.js', 'shared/transformer.js'],
+  ['/background/sheets.js', 'sheets.js'],
+  ['/background/session.js', 'session.js']
 );
 
 const S = self.ZIPAUTO_SESSION;
+const DYNAMIC_SCRIPT_ID = 'zipauto-custom-domains';
+
+const CONTENT_JS_FILES = [
+  'shared/config.js',
+  'shared/date-utils.js',
+  'shared/transformer.js',
+  'content/core/namespace.js',
+  'content/core/runtime.js',
+  'content/core/hud.js',
+  'content/core/dom.js',
+  'content/core/navigation.js',
+  'content/modules/custom-flow.js',
+  'content/modules/report-modules.js',
+  'content/modules/finance-modules.js',
+  'content/modules/phieu-ban-loi.js',
+  'content/modules/hu.js',
+  'content/modules/lode-bm.js',
+  'content/modules/lode-lsc.js',
+  'content/modules/custom-data.js',
+  'content/modules/aff-id.js',
+  'content/modules/aff-1stdep.js',
+  'content/modules/user-analytics.js',
+  'content/core/engine.js'
+];
+
+async function syncCustomDomainScripts() {
+  if (!chrome.scripting || !chrome.scripting.registerContentScripts) return { registered: 0 };
+  await self.ZIPAUTO_CONFIG.ready();
+  const patterns = self.ZIPAUTO_CONFIG.getAllCustomMatchPatterns();
+  const granted = [];
+  for (const origin of patterns) {
+    try {
+      const ok = await chrome.permissions.contains({ origins: [origin] });
+      if (ok) granted.push(origin);
+    } catch (_) {}
+  }
+  try {
+    await chrome.scripting.unregisterContentScripts({ ids: [DYNAMIC_SCRIPT_ID] });
+  } catch (_) {}
+
+  if (granted.length) {
+    await chrome.scripting.registerContentScripts([{
+      id: DYNAMIC_SCRIPT_ID,
+      matches: granted,
+      js: CONTENT_JS_FILES,
+      css: ['content/content.css'],
+      runAt: 'document_idle'
+    }]);
+  }
+  return { registered: granted.length, origins: granted };
+}
 
 chrome.runtime.onInstalled.addListener(async () => {
+  await self.ZIPAUTO_CONFIG.ready();
   const { SPREADSHEET_MAP } = await chrome.storage.local.get('SPREADSHEET_MAP');
   if (!SPREADSHEET_MAP) {
     const map = {};
     for (const b of Object.values(self.ZIPAUTO_CONFIG.BRANDS)) map[b.id] = b.defaultSheetId;
     await chrome.storage.local.set({ SPREADSHEET_MAP: map });
+  }
+  await syncCustomDomainScripts();
+});
+
+chrome.runtime.onStartup.addListener(() => { syncCustomDomainScripts().catch(() => {}); });
+
+chrome.storage.onChanged.addListener((changes, area) => {
+  if (area === 'local' && changes[self.ZIPAUTO_CONFIG.STORAGE_KEY]) {
+    syncCustomDomainScripts().catch(() => {});
   }
 });
 
@@ -47,6 +108,7 @@ const HANDLERS = {
   RESUME_SCRAPING: async () => { await S.resume(); return { success: true }; },
   STOP_SCRAPING: async () => { await S.stop(); return { success: true }; },
   UPLOAD_TO_SHEETS: async (req) => ({ success: true, ...(await self.ZIPAUTO_SHEETS.uploadToSheets(req.payload)) }),
+  SYNC_CUSTOM_DOMAINS: async () => ({ success: true, ...(await syncCustomDomainScripts()) }),
   CLOSE_CURRENT_TAB: async (req, sender) => { await S.closeSenderTab(sender.tab); return { success: true }; }
 };
 
@@ -54,8 +116,9 @@ chrome.runtime.onMessage.addListener((req, sender, sendResponse) => {
   const handler = HANDLERS[req && req.action];
   if (!handler) return false;
   Promise.resolve()
+    .then(() => self.ZIPAUTO_CONFIG.ready())
     .then(() => handler(req, sender))
     .then(sendResponse)
     .catch((err) => sendResponse({ success: false, error: err.message }));
-  return true; // phản hồi bất đồng bộ
+  return true;
 });
