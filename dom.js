@@ -1,6 +1,6 @@
-/** Helper thao tác DOM của CRM: Select2, multiselect, ô ngày, bảng, nút submit. */
+/** Helper thao tác DOM của CRM: Select2, Custom Multiselect, Native Select, ô ngày, bảng, nút submit. */
 (function (Z) {
-  const { sleep, checkAppStates, waitForElement } = Z;
+  const { sleep, checkAppStates, waitForElement, querySelectorFirst } = Z;
   const { parseDateRange, ensureStrictDateRange } = ZIPAUTO_DATES;
 
   // ---------- Sự kiện / giá trị ----------
@@ -11,7 +11,6 @@
     if (setter) setter.call(el, value); else el.value = value;
   }
 
-  /** Điền giá trị input theo cách framework (React/Vue/jQuery) nhận biết được. */
   function setInputValue(el, value) {
     if (!el) return;
     setNativeValue(el, value);
@@ -34,7 +33,6 @@
     }
   }
 
-  /** Chọn <option> theo chữ hiển thị (an toàn khi có nhiều option cùng value=""). Trả true nếu chọn được. */
   function selectOptionByText(select, text) {
     if (!select) return false;
     const idx = Array.from(select.options).findIndex((o) => o.textContent.trim().toLowerCase() === text.trim().toLowerCase());
@@ -46,7 +44,6 @@
     return true;
   }
 
-  /** Nếu tab chưa ở đúng trang (vd. màn đăng nhập) thì tạm dừng chờ người dùng đưa về đúng trang. */
   async function ensureOnPath(pathPart, label) {
     while (!window.location.pathname.includes(pathPart)) {
       Z.setStatus(`[${label}] Chưa ở trang ${pathPart}. Hãy đăng nhập/mở đúng trang rồi bấm "Tiếp tục".`, 'status-paused');
@@ -55,7 +52,7 @@
     }
   }
 
-  // ---------- Select2 ----------
+  // ---------- Select2 / Custom Multiselect / Native Select ----------
   const norm = (s) => (s || '').replace(/\s+/g, ' ').trim().toLowerCase();
 
   function findSelect2(kinds) {
@@ -76,29 +73,141 @@
     input.dispatchEvent(new KeyboardEvent('keyup', { bubbles: true, key: value.slice(-1) }));
   }
 
-  async function chooseSelect2(kinds, wanted, exact) {
-    const { span, wrapper } = findSelect2(kinds);
+  async function selectMultiselectOption(value, timeout = 12000, opts = {}) {
+    if (!value) return false;
+    const valUpper = value.trim().toUpperCase();
+    const targetDropdown = opts.dropdown || null;
+    const clearExisting = opts.clearExistingTags !== false;
+    const start = Date.now();
+
+    while (Date.now() - start < timeout) {
+      await Z.checkAppStates();
+      const dropdowns = targetDropdown ? [targetDropdown] : Array.from(document.querySelectorAll('.multiselect-dropdown'));
+      if (dropdowns.length === 0) {
+        await sleep(300);
+        continue;
+      }
+
+      for (const dd of dropdowns) {
+        if (clearExisting) {
+          dd.querySelectorAll('.optext').forEach((tag) => {
+            if (!norm(tag.textContent).includes(norm(value))) {
+              const del = tag.querySelector('.optdel');
+              if (del) del.click();
+            }
+          });
+          await sleep(120);
+        }
+
+        // Nếu đã được chọn sẵn đúng brand -> xong luôn
+        const alreadySelected = Array.from(dd.querySelectorAll('.optext')).some((tag) => norm(tag.textContent).includes(norm(value)));
+        if (alreadySelected) return true;
+
+        dd.click();
+        await sleep(350);
+
+        const search = dd.querySelector('.multiselect-dropdown-search');
+        if (search) {
+          search.value = value;
+          search.dispatchEvent(new Event('input', { bubbles: true }));
+          await sleep(250);
+        }
+
+        let opt = dd.querySelector(`div[data-search="${value}"]`)
+          || dd.querySelector(`div[data-search="${valUpper}"]`)
+          || Array.from(dd.querySelectorAll('.multiselect-dropdown-list div')).find((d) => {
+            const ds = (d.getAttribute('data-search') || d.textContent || '').trim().toUpperCase();
+            return opts.exactMatch ? ds === valUpper : (ds === valUpper || ds.includes(valUpper));
+          });
+
+        if (opt) {
+          const cb = opt.querySelector('input[type="checkbox"]');
+          if (cb && !cb.checked) {
+            cb.click();
+            cb.dispatchEvent(new Event('change', { bubbles: true }));
+          }
+          await sleep(200);
+          dd.click();
+          await sleep(200);
+          return true;
+        }
+
+        dd.click();
+        await sleep(150);
+      }
+
+      await sleep(400);
+    }
+    console.warn(`[ZIPAUTO] Hết thời gian chờ multiselect option: "${value}"`);
+    return false;
+  }
+
+  async function chooseSelect2(kinds, wanted, exact, opts = {}) {
+    const customSelectors = Array.isArray(opts.selectors) ? opts.selectors : [];
+    const timeout = Number(opts.timeout) || 8000;
+    const mode = opts.dropdownMode || 'auto';
     const want = norm(wanted);
+
+    let customEl = null;
+    if (customSelectors.length && waitForElement) {
+      customEl = await waitForElement(customSelectors, timeout, {
+        visibleOnly: opts.visibleOnly,
+        nth: opts.nth
+      }).catch(() => null);
+    }
+
+    // Nhánh A: Custom Multiselect (.multiselect-dropdown)
+    const dd = customEl
+      ? (customEl.classList.contains('multiselect-dropdown') ? customEl : customEl.querySelector('.multiselect-dropdown'))
+      : null;
+    if (mode === 'multiselect' || (mode === 'auto' && dd)) {
+      return selectMultiselectOption(wanted, timeout, {
+        dropdown: dd,
+        clearExistingTags: opts.clearExistingTags !== false,
+        exactMatch: exact
+      });
+    }
+
+    // Nhánh B: Thẻ <select> thường (không bị ẩn bởi multiselect)
+    if (customEl && customEl.tagName === 'SELECT' && (mode === 'native' || !customEl.hasAttribute('data-multiselect-init'))) {
+      if (!selectOptionByText(customEl, wanted)) setSelectValue(customEl, wanted);
+      await sleep(400);
+      return;
+    }
+
+    // Nhánh C: Select2 truyền thống
+    let span = null;
+    let wrapper = null;
+    if (customEl) {
+      wrapper = customEl.classList.contains('select2-selection')
+        ? customEl
+        : (customEl.querySelector('.select2-selection') || customEl.closest('.select2-selection') || customEl);
+      span = wrapper.querySelector('.select2-selection__rendered') || (customEl.classList.contains('select2-selection__rendered') ? customEl : null);
+    } else {
+      ({ span, wrapper } = findSelect2(kinds));
+    }
+
     if (span) {
       const cur = norm(span.getAttribute('title') || span.innerText);
       if (exact ? cur === want : cur.includes(want)) return;
     }
     if (!wrapper) {
-      // Chờ Select2 xuất hiện trong DOM nếu CRM render chậm
-      await Z.waitForElement('.select2-selection', 8000).catch(() => {});
+      await waitForElement('.select2-selection', timeout).catch(() => {});
       await sleep(300);
-      const refound = findSelect2(kinds);
-      wrapper = refound.wrapper;
+      wrapper = findSelect2(kinds).wrapper;
       if (!wrapper) return;
     }
 
     fireMouse(wrapper, ['mousedown']); wrapper.click();
     await sleep(600);
-    setSelect2Search(document.querySelector('.select2-container--open .select2-search__field') || document.querySelector('.select2-search__field'), wanted);
+    const searchSels = ZIPAUTO_CONFIG.resolveSelectors('select2_search', Z.state.brandId);
+    const searchInput = querySelectorFirst(searchSels.length ? searchSels : ['.select2-container--open .select2-search__field', '.select2-search__field']);
+    setSelect2Search(searchInput, wanted);
     await sleep(800);
 
+    const optSels = ZIPAUTO_CONFIG.resolveSelectors('select2_option', Z.state.brandId);
     for (let i = 0; i < 4; i++) {
-      const options = Array.from(document.querySelectorAll('.select2-container--open .select2-results__option'));
+      const options = Z.querySelectorAllFirst(optSels.length ? optSels : ['.select2-container--open .select2-results__option']);
       const target = (exact && options.find((o) => norm(o.textContent) === want)) || options.find((o) => norm(o.textContent).includes(want));
       if (target) {
         fireMouse(target, ['mouseenter']); await sleep(80);
@@ -110,13 +219,13 @@
     }
   }
 
-  const selectBrandSelect2 = (name) => chooseSelect2(['branch', 'merchant', 'brand'], name, false);
-  const selectProviderSelect2 = (name) => chooseSelect2(['provider', 'vendor'], name, true);
+  const selectBrandSelect2 = (name, opts) => chooseSelect2(['branch', 'merchant', 'brand'], name, !!(opts && opts.exactMatch), opts);
+  const selectProviderSelect2 = (name, opts) => chooseSelect2(['provider', 'vendor'], name, true, opts);
 
   async function clearProviderSelect2() {
     let { wrapper } = findSelect2(['provider', 'vendor']);
     if (!wrapper) {
-      await Z.waitForElement('.select2-selection', 8000).catch(() => {});
+      await waitForElement('.select2-selection', 8000).catch(() => {});
       await sleep(300);
       wrapper = findSelect2(['provider', 'vendor']).wrapper;
       if (!wrapper) return;
@@ -131,71 +240,14 @@
     if (first) { first.click(); await sleep(400); }
   }
 
-  /** Chọn brand nếu brand cần chọn (186/592). Lỗi không gây dừng luồng. */
-  async function selectBrandIfNeeded(brandId, label) {
+  async function selectBrandIfNeeded(brandId, label, opts = {}) {
     const code = Z.brandSelectCode(brandId);
     if (!code) return;
-    await selectBrandSelect2(code).catch((e) => console.warn(`[ZIPAUTO ${label || ''}] chọn brand lỗi (bỏ qua):`, e));
+    const domCfg = opts.selectors && opts.selectors.length
+      ? opts
+      : ZIPAUTO_CONFIG.resolveDomConfig({ selectorKey: 'brand_select' }, brandId);
+    await selectBrandSelect2(code, Object.assign({}, domCfg, opts)).catch((e) => console.warn(`[ZIPAUTO ${label || ''}] chọn brand lỗi (bỏ qua):`, e));
     await sleep(500);
-  }
-
-  // ---------- Multiselect (dropdown tự chế của trang admin) ----------
-  async function selectMultiselectOption(value, timeout = 12000) {
-    if (!value) return false;
-    const valUpper = value.trim().toUpperCase();
-    const start = Date.now();
-
-    while (Date.now() - start < timeout) {
-      await Z.checkAppStates();
-
-      // Chờ ít nhất 1 .multiselect-dropdown xuất hiện
-      const dropdowns = Array.from(document.querySelectorAll('.multiselect-dropdown'));
-      if (dropdowns.length === 0) {
-        await sleep(300);
-        continue;
-      }
-
-      for (const dd of dropdowns) {
-        // Mở dropdown để nạp danh sách option
-        dd.click();
-        await sleep(350);
-
-        const search = dd.querySelector('.multiselect-dropdown-search');
-        if (search) {
-          search.value = value;
-          search.dispatchEvent(new Event('input', { bubbles: true }));
-          await sleep(250);
-        }
-
-        // Tìm option theo data-search hoặc text
-        let opt = dd.querySelector(`div[data-search="${value}"]`)
-          || dd.querySelector(`div[data-search="${valUpper}"]`)
-          || Array.from(dd.querySelectorAll('.multiselect-dropdown-list div')).find((d) => {
-            const ds = (d.getAttribute('data-search') || d.textContent || '').trim().toUpperCase();
-            return ds === valUpper || ds.includes(valUpper);
-          });
-
-        if (opt) {
-          const cb = opt.querySelector('input[type="checkbox"]');
-          if (cb && !cb.checked) {
-            cb.click();
-            cb.dispatchEvent(new Event('change', { bubbles: true }));
-          }
-          await sleep(200);
-          dd.click(); // Đóng lại
-          await sleep(200);
-          return true;
-        }
-
-        // Không phải dropdown này -> đóng lại trước khi thử cái khác
-        dd.click();
-        await sleep(150);
-      }
-
-      await sleep(400);
-    }
-    console.warn(`[ZIPAUTO] Hết thời gian chờ multiselect option: "${value}"`);
-    return false;
   }
 
   // ---------- Ngày ----------
@@ -207,7 +259,6 @@
     input.dispatchEvent(new Event('input', { bubbles: true }));
     input.dispatchEvent(new Event('change', { bubbles: true }));
 
-    // Cập nhật plugin jQuery daterangepicker nếu CRM sử dụng
     if (typeof jQuery !== 'undefined') {
       try {
         const $el = jQuery(input);
@@ -227,27 +278,22 @@
   }
 
   const DATE_INPUT_SELECTORS = [
-    'input[name="date_range"]',
-    'input.date-range',
-    'input.date-range[name="date_range"]',
-    'input.date-single[name="date"]',
-    'input.date-single',
-    'input[name="date"]'
+    'input[name="date_range"]', 'input.date-range', 'input.date-range[name="date_range"]',
+    'input.date-single[name="date"]', 'input.date-single', 'input[name="date"]'
   ];
 
-  /** Tự động chờ DOM render ô nhập ngày và điền an toàn với retry. */
-  async function autoFillDate(dateRangeStr, forceFullRange = false, timeout = 10000) {
+  async function autoFillDate(dateRangeStr, forceFullRange = false, timeout = 10000, customSelectors = null) {
     if (!dateRangeStr) return false;
     const formatted = ensureStrictDateRange(dateRangeStr);
+    const selectors = (Array.isArray(customSelectors) && customSelectors.length)
+      ? customSelectors
+      : (ZIPAUTO_CONFIG.resolveSelectors('date_range_input', Z.state.brandId).concat(DATE_INPUT_SELECTORS));
+
     const start = Date.now();
     let input = null;
-
     while (Date.now() - start < timeout) {
       await Z.checkAppStates();
-      for (const sel of DATE_INPUT_SELECTORS) {
-        input = Array.from(document.querySelectorAll(sel)).find((el) => el.offsetParent !== null) || document.querySelector(sel);
-        if (input) break;
-      }
+      input = querySelectorFirst(selectors, { visibleOnly: true }) || querySelectorFirst(selectors);
       if (input) break;
       await sleep(250);
     }
@@ -269,33 +315,31 @@
 
   const SINGLE_DATE_SELECTORS = ['input.date-single[name="date"]', 'input.date-single', 'input[name="date"]'];
 
-  /** Điền đúng 1 ngày (dd/mm/yyyy, lấy ngày bắt đầu) vào ô ngày đơn đang hiển thị. */
-  async function autoFillSingleDate(dateRangeStr, timeout = 10000) {
+  async function autoFillSingleDate(dateRangeStr, timeout = 10000, customSelectors = null) {
     const parsed = parseDateRange(ensureStrictDateRange(dateRangeStr));
     if (!parsed) return false;
+    const selectors = (Array.isArray(customSelectors) && customSelectors.length)
+      ? customSelectors
+      : (ZIPAUTO_CONFIG.resolveSelectors('date_single_input', Z.state.brandId).concat(SINGLE_DATE_SELECTORS));
+
     const start = Date.now();
     let input = null;
-
     while (Date.now() - start < timeout) {
       await Z.checkAppStates();
-      for (const sel of SINGLE_DATE_SELECTORS) {
-        input = Array.from(document.querySelectorAll(sel)).find((el) => el.offsetParent !== null);
-        if (input) break;
-      }
+      input = querySelectorFirst(selectors, { visibleOnly: true });
       if (input) break;
       await sleep(250);
     }
 
     if (!input) {
       console.warn('[ZIPAUTO] Không thấy ô ngày đơn, thử ô khoảng ngày.');
-      return autoFillDate(dateRangeStr);
+      return autoFillDate(dateRangeStr, false, timeout, customSelectors);
     }
     setDateRangePickerValue(input, parsed.from);
     await sleep(200);
     return true;
   }
 
-  /** Điền cặp ô FROM_TO (yyyy-mm-dd HH:MM) cho các trang admin sau khi chờ cả 2 ô render. */
   async function fillFromTo(fromTarget, toTarget, dateRange, timeout = 10000, dateOnly = false) {
     const parsed = parseDateRange(dateRange);
     if (!parsed) return false;
@@ -305,8 +349,8 @@
 
     while (Date.now() - start < timeout) {
       await Z.checkAppStates();
-      fromEl = typeof fromTarget === 'string' ? document.querySelector(fromTarget) : fromTarget;
-      toEl = typeof toTarget === 'string' ? document.querySelector(toTarget) : toTarget;
+      fromEl = typeof fromTarget === 'string' || Array.isArray(fromTarget) ? querySelectorFirst(fromTarget) : fromTarget;
+      toEl = typeof toTarget === 'string' || Array.isArray(toTarget) ? querySelectorFirst(toTarget) : toTarget;
       if (fromEl && toEl) break;
       await sleep(250);
     }
@@ -343,19 +387,17 @@
     return true;
   }
 
-  /** Chờ dropdown select có ít nhất minCount options */
   async function waitForOptions(selectTarget, minCount = 1, timeout = 10000) {
     const start = Date.now();
     while (Date.now() - start < timeout) {
       await Z.checkAppStates();
-      const el = typeof selectTarget === 'string' ? document.querySelector(selectTarget) : selectTarget;
+      const el = typeof selectTarget === 'string' || Array.isArray(selectTarget) ? querySelectorFirst(selectTarget) : selectTarget;
       if (el && el.options && el.options.length >= minCount) return el;
       await sleep(250);
     }
     return null;
   }
 
-  /** Chờ điều kiện tùy chỉnh dạng predicate */
   async function waitForCondition(fn, timeout = 10000) {
     const start = Date.now();
     while (Date.now() - start < timeout) {
@@ -400,7 +442,6 @@
     return data;
   }
 
-  /** Hàng có ít nhất 1 ô chứa dữ liệu thật (lọc "no data", "-", rỗng...). */
   function hasRealData(row) {
     if (!Array.isArray(row) || !row.length) return false;
     return row.some((cell) => {
@@ -410,7 +451,6 @@
     });
   }
 
-  /** Đọc bảng kết quả đầu tiên hợp lệ; nếu trống thì thử bảng bất kỳ có dòng. */
   function readResultTable() {
     const tables = filterValidTables();
     let data = tables.length ? readTableData(tables[0]) : [];
@@ -421,23 +461,15 @@
     return data.filter(hasRealData);
   }
 
-  /**
-   * Chờ bảng kết quả render trong DOM:
-   * - Chờ spinner/loading overlay biến mất.
-   * - Chờ bảng xuất hiện và có các dòng dữ liệu thật (hasRealData).
-   * - Nếu có previousHtml, chờ cho đến khi HTML bảng thay đổi (tránh đọc trúng dữ liệu của lần search trước).
-   */
   async function waitForTableData(getTableFn, opts = {}) {
     const { timeout = 20000, previousHtml = null, label = 'Bảng' } = opts;
     const start = Date.now();
     let table = null;
+    const loadingSels = ZIPAUTO_CONFIG.resolveSelectors('loading_overlay', Z.state.brandId);
 
     while (Date.now() - start < timeout) {
       if (Z.checkAppStates) await Z.checkAppStates();
-
-      // Kiểm tra xem CRM có đang hiện spinner/loading overlay không
-      const isLoading = !!document.querySelector('.loading, .blockUI, .blockOverlay, .spinner, .loading-mask, [class*="loading"], .dataTables_processing:not([style*="display: none"])');
-      
+      const isLoading = !!querySelectorFirst(loadingSels.length ? loadingSels : ['.loading', '.blockUI', '.blockOverlay', '.spinner', '.loading-mask', '.dataTables_processing:not([style*="display: none"])'], { visibleOnly: true });
       table = typeof getTableFn === 'function' ? getTableFn() : (filterValidTables()[0] || document.querySelector('table'));
 
       if (table && !isLoading) {
@@ -449,12 +481,10 @@
         if (isContentUpdated) {
           const rows = readTableData(table);
           if (rows.length > 0 && rows.some(hasRealData)) {
-            // Đã có dữ liệu thật trong bảng! Chờ thêm 500ms cho tfoot và layout hoàn tất
             await sleep(500);
             return table;
           }
           if (hasNoDataText && (Date.now() - start > 3000)) {
-            // CRM đã tải xong nhưng bảng thực sự không có dòng dữ liệu nào
             return table;
           }
         }
@@ -464,7 +494,6 @@
       if (elapsed > 2 && Z.setStatus) {
         Z.setStatus(`[${label}] Đang đợi bảng tải dữ liệu (${elapsed}s)...`);
       }
-
       await sleep(500);
     }
 
@@ -472,10 +501,6 @@
     return table;
   }
 
-  /**
-   * Đọc 1 hàng (tr) thành mảng text, bung ô gộp cột (colspan) để cột không bị lệch.
-   * `selectors`: thử lần lượt; trả [] nếu không thấy.
-   */
   function readRowCells(...selectors) {
     let tr = null;
     for (const sel of selectors) { tr = typeof sel === 'string' ? document.querySelector(sel) : sel; if (tr) break; }
@@ -489,14 +514,12 @@
     return out;
   }
 
-  /** Thay text của phần tử có onclick="copyToClipboard('xyz')" bằng 'xyz' (CRM ẩn giá trị thật trong onclick). */
   function revealCopyValue(el) {
     const onclick = el && el.getAttribute('onclick');
     const m = onclick && onclick.match(/copyToClipboard(?:[^'"]*)['"]([^'"]+)['"]/);
     if (m && m[1]) el.innerText = m[1];
   }
 
-  /** Đọc bảng đầu tiên (sau khi bóc giá trị copyToClipboard), trả về mảng text từng ô. */
   function readTableDataText() {
     const tables = filterValidTables();
     if (!tables.length) return [];
@@ -528,7 +551,6 @@
   const SUBMIT_SELECTORS = ['#btnSubmit', 'button[type="submit"]', '#formSearch button', '.btn-primary', '.btn-search'];
   const SUBMIT_SELECTORS_WIDE = ['#btnSubmit', 'button[type="submit"]', '#formSearch button', '#form-search button', '.btn-search', '.btn-primary', 'button.btn-success', 'input[type="submit"]', '#btn-search', '#btnSearch'];
 
-  /** Gỡ các lớp khóa/overlay đơ của CRM khi submit bị treo: mở khóa nút, bỏ pointer-events: none, ẩn blockUI */
   function unlockCRMSubmit() {
     try {
       const allButtons = document.querySelectorAll('#btnSubmit, button[type="submit"], #formSearch button, #form-search button, .btn-search, .btn-primary, button.btn-success, input[type="submit"], #btn-search, #btnSearch');
@@ -540,7 +562,6 @@
         btn.style.opacity = '1';
         btn.style.cursor = 'pointer';
       });
-      // Ẩn/gỡ bỏ các overlay blocker thường gặp của jQuery BlockUI hoặc spinner CRM
       document.querySelectorAll('.blockUI, .blockOverlay, .loading, .spinner-backdrop, .overlay, .loading-mask').forEach((el) => {
         el.style.display = 'none';
       });
@@ -550,24 +571,22 @@
   }
 
   function clickSubmit(wide) {
+    const globalBtnSels = ZIPAUTO_CONFIG.resolveSelectors('submit_btn', Z.state.brandId);
     let btn = null;
     if (wide) {
-      for (const sel of SUBMIT_SELECTORS_WIDE) { const el = document.querySelector(sel); if (el && el.offsetParent !== null) { btn = el; break; } }
-      btn = btn || document.querySelector('#btnSubmit') || document.querySelector('button[type="submit"]');
+      btn = querySelectorFirst(globalBtnSels.concat(SUBMIT_SELECTORS_WIDE), { visibleOnly: true })
+        || document.querySelector('#btnSubmit') || document.querySelector('button[type="submit"]');
     } else {
-      for (const sel of SUBMIT_SELECTORS) { btn = document.querySelector(sel); if (btn) break; }
+      btn = querySelectorFirst(globalBtnSels.concat(SUBMIT_SELECTORS));
     }
     if (btn) {
-      // Tự động gỡ disabled/pointer-events nếu nút bị khóa bởi lần bấm trước
       if (btn.disabled) {
         btn.disabled = false;
         btn.removeAttribute('disabled');
       }
       btn.classList.remove('disabled');
       btn.style.pointerEvents = 'auto';
-
       btn.click();
-      // Kích hoạt thêm jQuery trigger nếu CRM dùng jQuery event handler
       if (typeof jQuery !== 'undefined') {
         try { jQuery(btn).trigger('click'); } catch (_) {}
       }

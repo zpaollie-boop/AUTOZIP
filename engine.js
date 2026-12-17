@@ -1,4 +1,4 @@
-/** Điều phối: nạp ZIPAUTO_CONFIG, kiểm tra tab, gọi handler built-in hoặc custom-flow engine. */
+/** Điều phối: nạp ZIPAUTO_CONFIG, hợp nhất Brand Override, kiểm tra tab, gọi handler built-in hoặc custom-flow engine. */
 (function (Z) {
   const { state } = Z;
   let executing = false;
@@ -10,7 +10,7 @@
       await ZIPAUTO_CONFIG.ready();
       if (!(await Z.checkIsScraperTab())) return;
 
-      const modDef = ZIPAUTO_CONFIG.MODULES[task.module];
+      const modDef = ZIPAUTO_CONFIG.resolveModuleConfig(task.module, task.brand);
       const useCustomSteps = modDef && Array.isArray(modDef.steps) && modDef.steps.length > 0 && (!modDef.builtin || modDef.useCustomSteps);
       const handler = useCustomSteps ? null : Z.modules[task.module];
 

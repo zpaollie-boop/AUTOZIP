@@ -12,7 +12,14 @@ Extension Chrome MV3 gọn nhẹ, không thư viện ngoài (100% Vanilla JS + C
    - **Output & File Sheets**: Thêm/sửa/xóa nhiều File Google Sheets và định tuyến Output cho từng module (`Google Sheets APPEND/OVERWRITE`, `CSV`, `JSON`, `Clipboard`).
    - **Sao lưu / Khôi phục**: Xuất & nhập toàn bộ cấu hình qua file JSON.
 
-## Cài đặt
-1. Giải nén file `zipauto-v3.zip`.
-2. Mở `chrome://extensions/` → bật **Developer mode**.
-3. Chọn **Load unpacked** → trỏ vào thư mục vừa giải nén.
+## Hướng dẫn Cài đặt
+Cấp quyền Tools mới, tạm giữ tools cũ để backup
+
+1. Giải nén file ZIP => Load Extension mới => Copy ID EX
+2. Cấp quyền Oauth
+https://console.cloud.google.com/apis/credentials
+Tạo Credential mới + Paste ID EX + Copy ID Client
+3. Mở manifest trong tools mới paste ID Client vào.
+4. Reload Ex
+5. Mở cài đặt tools load Config
+6. Update url BO tổng nếu cần

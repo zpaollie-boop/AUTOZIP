@@ -1,5 +1,6 @@
 /**
  * Runtime của content script: trạng thái chạy, pause/stop, lưu task state, gửi dữ liệu lên background.
+ * Hỗ trợ dò tìm phần tử theo chuỗi CSS Selector 3 tầng với visibleOnly, nth, waitUntil (present/visible/clickable).
  */
 (function (Z) {
   const STOPPED = 'STOPPED_BY_USER';
@@ -106,18 +107,90 @@
     return true;
   }
 
-  async function waitForElement(selector, timeout = 10000) {
+  function isElementVisible(el) {
+    if (!el || !el.isConnected) return false;
+    const style = getComputedStyle(el);
+    if (style.display === 'none' || style.visibility === 'hidden' || style.opacity === '0') return false;
+    return el.getClientRects().length > 0;
+  }
+
+  function isElementClickable(el) {
+    if (!isElementVisible(el)) return false;
+    if (el.disabled || el.getAttribute('aria-disabled') === 'true') return false;
+    const style = getComputedStyle(el);
+    return style.pointerEvents !== 'none';
+  }
+
+  function querySelectorAllFirst(selectorOrList, opts = {}) {
+    const root = opts.root || document;
+    const list = Array.isArray(selectorOrList) ? selectorOrList : [selectorOrList];
+    const visibleOnly = !!opts.visibleOnly || opts.waitUntil === 'visible' || opts.waitUntil === 'clickable';
+    const clickableOnly = opts.waitUntil === 'clickable';
+
+    for (const sel of list) {
+      if (!sel || typeof sel !== 'string') continue;
+      try {
+        let nodes = Array.from(root.querySelectorAll(sel.trim()));
+        if (clickableOnly) nodes = nodes.filter(isElementClickable);
+        else if (visibleOnly) nodes = nodes.filter(isElementVisible);
+        if (nodes.length) return nodes;
+      } catch (_) {}
+    }
+    return [];
+  }
+
+  function querySelectorFirst(selectorOrList, opts = {}) {
+    const nodes = querySelectorAllFirst(selectorOrList, opts);
+    if (!nodes.length) return null;
+    const nth = Number(opts.nth) || 0;
+    return nodes[nth] || nodes[0] || null;
+  }
+
+  async function waitForElement(selectorOrList, timeout = 10000, opts = {}) {
     await checkAppStates();
+    const list = Array.isArray(selectorOrList)
+      ? selectorOrList.filter((s) => typeof s === 'string' && s.trim())
+      : (selectorOrList ? [selectorOrList] : []);
+    if (!list.length) return null;
+
     return new Promise((resolve, reject) => {
-      const found = document.querySelector(selector);
+      const check = () => querySelectorFirst(list, opts);
+      const found = check();
       if (found) return resolve(found);
+
+      let done = false;
+      const finish = (el, err) => {
+        if (done) return;
+        done = true;
+        observer.disconnect();
+        clearInterval(poller);
+        clearTimeout(timer);
+        if (err) reject(err);
+        else resolve(el);
+      };
+
       const observer = new MutationObserver(() => {
-        const el = document.querySelector(selector);
-        if (el) { observer.disconnect(); clearTimeout(timer); resolve(el); }
+        const el = check();
+        if (el) finish(el);
       });
-      observer.observe(document.documentElement, { childList: true, subtree: true });
-      const timer = setTimeout(() => { observer.disconnect(); reject(new Error(`Timeout_${selector}`)); }, timeout);
+      observer.observe(document.documentElement, { childList: true, subtree: true, attributes: true });
+      const poller = setInterval(() => {
+        if (state.isStopped) return finish(null, new Error(STOPPED));
+        const el = check();
+        if (el) finish(el);
+      }, 250);
+      const timer = setTimeout(() => finish(null, new Error(`Timeout_${list[0]}`)), timeout);
     });
+  }
+
+  async function waitForElementGone(selectorOrList, timeout = 10000, opts = {}) {
+    const start = Date.now();
+    while (Date.now() - start < timeout) {
+      await checkAppStates();
+      if (!querySelectorFirst(selectorOrList, opts)) return true;
+      await sleep(250);
+    }
+    return false;
   }
 
   function checkIsScraperTab() {
@@ -137,15 +210,13 @@
     if (state.otpMonitorId) { clearInterval(state.otpMonitorId); state.otpMonitorId = null; }
   }
 
-  const SESSION_POPUP = '#fido2-exchange-popup';
-  const isShown = (el) => !!el && el.isConnected && (el.getClientRects().length > 0 || getComputedStyle(el).display !== 'none');
-
   function checkSecurityPrompts() {
     if (!state.isRunning || state.isStopped) return;
     if (Z.ensureUIAlive) Z.ensureUIAlive();
 
-    const popup = document.querySelector(SESSION_POPUP);
-    if (isShown(popup)) {
+    const fidoSels = ZIPAUTO_CONFIG.resolveSelectors('session_fido2_popup', state.brandId);
+    const popup = querySelectorFirst(fidoSels.length ? fidoSels : ['#fido2-exchange-popup'], { visibleOnly: true });
+    if (popup) {
       if (!state.isPaused) {
         state.autoPausedBy = 'session';
         Z.setStatus('⚠️ Phiên bảo mật hết hạn. Hãy xác thực thủ công — tool sẽ tự tiếp tục.', 'status-paused');
@@ -163,10 +234,11 @@
     }
 
     if (state.isPaused) return;
-    const otp = document.querySelector('input[placeholder*="OTP"], input[name="yubico"], .otp-modal-container');
+    const otpSels = ZIPAUTO_CONFIG.resolveSelectors('otp_input', state.brandId);
+    const otp = querySelectorFirst(otpSels.length ? otpSels : ['input[placeholder*="OTP"]', 'input[name="yubico"]', '.otp-modal-container'], { visibleOnly: true });
     if (otp) {
       setPaused(true);
-      otp.focus();
+      if (typeof otp.focus === 'function') otp.focus();
     }
   }
 
@@ -211,8 +283,9 @@
   Object.assign(Z, {
     state, STOPPED, sleep, brandSelectCode, ticketPrefix, plusTicketPrefix,
     haltRun, checkAppStates, setPaused, applyRemoteControl,
-    saveTaskState, waitForElement, checkIsScraperTab,
-    startOTPMonitor, stopOTPMonitor, sendDataToBackEnd
+    saveTaskState, isElementVisible, isElementClickable,
+    querySelectorFirst, querySelectorAllFirst, waitForElement, waitForElementGone,
+    checkIsScraperTab, startOTPMonitor, stopOTPMonitor, sendDataToBackEnd
   });
   globalThis.waitForElement = waitForElement;
 })(ZIPAUTO);
