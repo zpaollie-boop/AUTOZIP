@@ -5,45 +5,100 @@
 (function (Z) {
   const { autoFillDate, autoFillSingleDate, brandSelectCode, checkAppStates, clearProviderSelect2, clickSubmit, filterValidTables, finalizeModuleAndContinue, formatDateToFormula, readRowCells, readTableData, saveTaskState, selectBrandIfNeeded, selectBrandSelect2, selectProviderSelect2, sendDataToBackEnd, setPaused, setStatus, sleep, state, waitForElement, waitForTableData } = Z;
  
+  function detailMbUrl(brandId, dateRange, provider) {
+      const url = new URL(ZIPAUTO_CONFIG.moduleUrl('Module_Detail_MB', brandId, { dateRange }));
+      const params = new URLSearchParams({ group_by: 'bank' });
+      const branch = brandSelectCode(brandId); // chỉ BC376186 / BC180592 có
+      if (branch) params.set('branch', branch);
+      params.set('date_range', Z.ensureStrictDateRange(dateRange));
+      if (provider) params.set('provider', provider);
+      url.search = params.toString();
+      return url.href;
+  }
+
+  function isOnUrl(target) {
+      const t = new URL(target), c = new URL(window.location.href);
+      return t.origin === c.origin && t.pathname === c.pathname
+          && ['group_by', 'branch', 'date_range', 'provider'].every((k) => t.searchParams.get(k) === c.searchParams.get(k));
+  }
+
+  /**
+   * Mỗi lần cào: OPEN (mở URL) -> SUBMIT (bấm #btnSubmit, tạm dừng) -> READ (chờ Tiếp tục, đọc bảng).
+   * Bước được lưu trước mỗi lần chuyển trang / submit nên trang có tải lại cũng không bị lặp.
+   */
   async function runModule_Detail_MB(taskState) {
       if (taskState.step === 'FILL_FORM_AND_SCRAPE') {
-          await checkAppStates();
-          if (setStatus) setStatus('[Chi tiết MB] Đang đợi DOM form render...');
-          await waitForElement('#btnSubmit, input[name="date_range"], input.date-range, .select2-selection', 15000).catch(() => {});
-          await sleep(400);
+          taskState.step = 'MB_OPEN_1';
+          taskState.detailMbFirst = [];
+      }
 
-          let storage1 = []; let storage2 = [];
-          if (brandSelectCode(taskState.brand)) {
-              await selectBrandSelect2(brandSelectCode(taskState.brand));
+      for (const round of [1, 2]) {
+          const url = detailMbUrl(taskState.brand, taskState.dateRange, round === 2 ? 'INTERNAL' : '');
+          const label = `Chi tiết MB - Lần ${round}`;
+
+          if (taskState.step === `MB_OPEN_${round}`) {
+              await checkAppStates();
+              taskState.step = `MB_SUBMIT_${round}`;
+              if (!(await saveTaskState(taskState))) return;
+              if (!isOnUrl(url)) {
+                  setStatus(`[${label}] Đang mở trang báo cáo...`);
+                  window.location.href = url;
+                  return;
+              }
           }
-          await autoFillDate(taskState.dateRange); await sleep(500);
-          const btnSubmit = document.querySelector('#btnSubmit');
-          if (btnSubmit) { btnSubmit.click(); setPaused(true); await checkAppStates(); }
-          await sleep(3000);
-          const table1 = filterValidTables()[0];
-          if (table1) storage1 = readTableData(table1).map(row => { while (row.length < 6) row.push(""); return row.slice(0, 6); });
- 
-          await selectProviderSelect2('Internal'); await sleep(500);
-          const btnSubmit2 = document.querySelector('#btnSubmit');
-          if (btnSubmit2) { btnSubmit2.click(); setPaused(true); await checkAppStates(); }
-          await sleep(3000);
-          const table2 = filterValidTables()[0];
-          if (table2) storage2 = readTableData(table2).map(row => { while (row.length < 6) row.push(""); return row.slice(0, 6); });
- 
-          const finalData = [];
-          const maxRows = Math.max(storage1.length, storage2.length);
-          for (let i = 0; i < maxRows; i++) {
-              const row1 = storage1[i] || ["", "", "", "", "", ""];
-              const row2 = storage2[i] || ["", "", "", "", "", ""];
-              finalData.push([...row1, "", "", ...row2]);
+
+          if (taskState.step === `MB_SUBMIT_${round}`) {
+              const btn = await waitForElement('#btnSubmit', 15000).catch(() => null);
+              if (!btn) {
+                  setStatus(`[${label}] Không thấy #btnSubmit. Đăng nhập / kiểm tra trang rồi bấm Tiếp tục.`, 'status-paused');
+                  setPaused(true);
+                  await checkAppStates();
+                  window.location.href = url;
+                  return;
+              }
+              await sleep(400);
+              await checkAppStates();
+              setStatus(`[${label}] Kiểm tra bảng rồi bấm "Tiếp tục"...`, 'status-paused');
+              setPaused(true, { remote: true }); // saveTaskState bên dưới lưu luôn cờ tạm dừng
+              taskState.step = `MB_READ_${round}`;
+              if (!(await saveTaskState(taskState))) return;
+              btn.click();
           }
-          state.dataBuffer['WH_ChiTiet_MB'] = finalData;
-          await sendDataToBackEnd(state.dataBuffer);
-          await finalizeModuleAndContinue();
+
+          if (taskState.step === `MB_READ_${round}`) {
+              setStatus(`[${label}] Kiểm tra bảng rồi bấm "Tiếp tục"...`, 'status-paused');
+              setPaused(true);
+              await checkAppStates();
+
+              const table = filterValidTables()[0];
+              const rows = table ? readTableData(table).map(fit6) : [];
+
+              if (round === 1) {
+                  taskState.detailMbFirst = rows;
+                  taskState.step = 'MB_OPEN_2';
+                  if (!(await saveTaskState(taskState))) return;
+                  continue;
+              }
+
+              const first = taskState.detailMbFirst || [];
+              const empty = ['', '', '', '', '', ''];
+              const finalData = [];
+              for (let i = 0; i < Math.max(first.length, rows.length); i++) {
+                  finalData.push([...(first[i] || empty), '', '', ...(rows[i] || empty)]);
+              }
+              state.dataBuffer['WH_ChiTiet_MB'] = finalData;
+              await sendDataToBackEnd(state.dataBuffer);
+              await finalizeModuleAndContinue();
+          }
       }
   }
- 
- 
+
+  const fit6 = (row) => { const r = row.slice(0, 6); while (r.length < 6) r.push(''); return r; };
+
+  // Dùng khi chuyển từ module khác sang: mở thẳng URL lần 1.
+  const detailMbFirstUrl = (brandId) => detailMbUrl(brandId, state.dateRange, '');
+
+
   /**
    * Chờ DOM của form trên trang /automation/processing-overview render sẵn sàng trước khi điền:
    * - Menu xử lý #processing_menu và các options của nó
@@ -397,7 +452,7 @@
   }
  
  
-  Z.registerModule('Module_Detail_MB', runModule_Detail_MB);
+  Z.registerModule('Module_Detail_MB', runModule_Detail_MB, { firstUrl: detailMbFirstUrl });
   Z.registerModule('Module_SL_Phieu', runModule_SL_Phieu);
   Z.registerModule('Module_RangePhieu_MB', runModule_RangePhieu_MB);
   Z.registerModule('Module_MB_TheoKhungGio', runModule_MB_TheoKhungGio);

@@ -258,7 +258,8 @@
       moduleId: (extraOpts && extraOpts.moduleId) || currentMod,
       dateRange: (extraOpts && extraOpts.dateRange) || state.dateRange,
       outputOverride: (extraOpts && extraOpts.outputOverride) || null,
-      data: dataObj
+      data: dataObj,
+      preformatted: !!(extraOpts && extraOpts.preformatted)
     };
 
     const response = await new Promise((resolve, reject) => {

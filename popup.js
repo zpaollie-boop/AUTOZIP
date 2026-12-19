@@ -17,7 +17,7 @@ const OPTIONS_KEY = 'ZIPAUTO_USER_OPTIONS';
 
 document.addEventListener('DOMContentLoaded', async () => {
   await ZIPAUTO_CONFIG.ready();
-  const { MODULES, MODULE_ORDER, BRANDS } = ZIPAUTO_CONFIG;
+  const { MODULES, MODULE_ORDER, BRANDS, BRAND_ORDER } = ZIPAUTO_CONFIG;
 
   const $ = (id) => document.getElementById(id);
   const el = {
@@ -43,7 +43,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     return { from: `${toIsoDate(y)} 00:00`, to: `${toIsoDate(t)} 00:00` };
   };
 
-  const firstBrandId = Object.keys(BRANDS)[0] || '122';
+  const firstBrandId = (BRAND_ORDER && BRAND_ORDER[0]) || Object.keys(BRANDS)[0] || '122';
   const ui = {
     brand: firstBrandId, preset: 'yesterday', search: '',
     modules: ['Module_NRU', 'Module_WL_Day'].filter((m) => MODULES[m] && !MODULES[m].disabled),
@@ -76,7 +76,10 @@ document.addEventListener('DOMContentLoaded', async () => {
 
   function renderBrands() {
     el.brandList.innerHTML = '';
-    for (const b of Object.values(BRANDS)) {
+    const order = (Array.isArray(BRAND_ORDER) && BRAND_ORDER.length) ? BRAND_ORDER : Object.keys(BRANDS);
+    for (const id of order) {
+      const b = BRANDS[id];
+      if (!b) continue;
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.className = 'brand-btn';

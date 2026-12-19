@@ -52,7 +52,7 @@
     });
   }
 
-  async function uploadToSheets({ brandId, moduleId, dateRange, data, outputOverride }) {
+  async function uploadToSheets({ brandId, moduleId, dateRange, data, outputOverride, preformatted }) {
     await CFG.ready();
     const target = outputOverride || (moduleId ? CFG.resolveOutputTarget(moduleId, brandId) : null);
     const spreadsheetId = await resolveSpreadsheetId(brandId, target && target.spreadsheetId);
@@ -67,7 +67,7 @@
       if (!Array.isArray(raw) || !raw.length) continue;
 
       const sheetName = (target && target.sheetName && Object.keys(data).length === 1) ? target.sheetName : rawSheetName;
-      const rows = T
+      const rows = T && !preformatted
         ? T.formatSheetPayload(sheetName, raw, { moduleId, dateFrom: parsedRange ? parsedRange.from : '' })
         : raw;
       if (!rows.length) continue;

@@ -13,6 +13,18 @@
     sendDataToBackEnd, finalizeModuleAndContinue
   } = Z;
 
+  const BUILD = 'flow-r2';
+
+  /** Lưu chẩn đoán vào storage để vẫn đọc được sau khi tab CRM đã đóng. */
+  async function saveDiag(info) {
+    const entry = { at: new Date().toISOString(), build: BUILD, url: window.location.href, ...info };
+    console.warn('[ZIPAUTO DIAG]', entry);
+    try {
+      const { ZIPAUTO_DIAG: list = [] } = await chrome.storage.local.get('ZIPAUTO_DIAG');
+      await chrome.storage.local.set({ ZIPAUTO_DIAG: [...list, entry].slice(-20) });
+    } catch (_) {}
+  }
+
   function interpolate(str, vars) {
     if (typeof str !== 'string') return str;
     return str
@@ -31,7 +43,7 @@
   function readNodeAttr(node, attr) {
     if (!node) return '';
     const key = (attr || '').trim();
-    if (!key || key === 'innerText') return (node.innerText || '').trim().replace(/\s+/g, ' ');
+    if (!key || key === 'innerText') return (node.innerText || node.textContent || '').trim().replace(/\s+/g, ' ');
     if (key === 'textContent') return (node.textContent || '').trim().replace(/\s+/g, ' ');
     if (key === 'value') return node.value != null ? String(node.value).trim() : '';
     if (key === 'innerHTML') return (node.innerHTML || '').trim();
@@ -67,6 +79,18 @@
     setTimeout(() => URL.revokeObjectURL(a.href), 2500);
   }
 
+  function isCalendarTable(t) {
+    if (!t || t.closest('.daterangepicker, .calendar-table, .datepicker, .calendar')) return true;
+    if (t.classList.contains('table-condensed')) return true;
+    const firstRow = t.querySelector('thead tr, tbody tr');
+    if (!firstRow) return false;
+    const cells = Array.from(firstRow.querySelectorAll('th, td'))
+      .map((el) => (el.innerText || el.textContent || '').trim().toLowerCase());
+    const hasEnDays = ['su', 'mo', 'tu', 'we', 'th', 'fr', 'sa'].every((d) => cells.includes(d));
+    const hasViDays = ['cn', 't2', 't3', 't4', 't5', 't6', 't7'].every((d) => cells.includes(d));
+    return hasEnDays || hasViDays;
+  }
+
   async function dispatchOutput(modDef, taskState, rawRows) {
     const target = ZIPAUTO_CONFIG.resolveOutputTarget(taskState.module, taskState.brand, modDef.sheet);
     const T = globalThis.ZIPAUTO_TRANSFORMER;
@@ -80,8 +104,18 @@
       : rawRows;
 
     if (!rows.length) {
-      setStatus(`[${modDef.name}] Không có dữ liệu sau xử lý. Bỏ qua...`);
-      await sleep(1200);
+      const msg = `[${modDef.name}] Không có dữ liệu sau xử lý (cào=${rawRows.length}, sauXL=0, ${BUILD}).`;
+      const rules = ZIPAUTO_CONFIG.TRANSFORM_RULES || {};
+      await saveDiag({
+        stage: 'output', module: taskState.module, raw: rawRows.length, sample: rawRows.slice(0, 2),
+        rule: modDef.transform || rules[taskState.module] || rules[target.sheetName] || null
+      });
+      setStatus(msg, 'status-paused');
+      await Z.waitForUser({
+        variant: 'center', tone: 'red', heading: msg,
+        lines: [rawRows.length ? 'Transform Rules đã lọc hết dữ liệu. Kiểm tra Tab Input & Xử lý Data.' : 'Không cào được dòng nào.'],
+        buttons: [{ label: 'Bỏ qua module này', tone: 'red', value: 'skip' }]
+      });
       return;
     }
 
@@ -104,15 +138,22 @@
       await sendDataToBackEnd(state.dataBuffer, {
         moduleId: taskState.module,
         dateRange: taskState.dateRange,
-        outputOverride: target
+        outputOverride: target,
+        preformatted: true // rows đã qua Transform, background không xử lý lần 2
       });
     }
   }
 
   async function runSingleStep(s, vars, collectedRows, label) {
     // Điều kiện chạy bước
-    if (s.conditionUrl && !window.location.href.includes(interpolate(s.conditionUrl, vars))) return;
-    if (s.conditionSelector && !querySelectorFirst(s.conditionSelector)) return;
+    const urlMiss = s.conditionUrl && !window.location.href.includes(interpolate(s.conditionUrl, vars));
+    const selMiss = s.conditionSelector && !querySelectorFirst(s.conditionSelector);
+    if (urlMiss || selMiss) {
+      if (s.type === 'extract_table') {
+        await saveDiag({ stage: 'condition', conditionUrl: s.conditionUrl, conditionSelector: s.conditionSelector });
+      }
+      return;
+    }
 
     const domCfg = ZIPAUTO_CONFIG.resolveDomConfig(s, vars.brandId);
     const { selectors, timeout, attr, visibleOnly, nth, waitUntil } = domCfg;
@@ -250,33 +291,66 @@
       }
 
       case 'extract_table': {
-        let table = null;
-        if (selectors.length) {
-          table = await waitForElement(selectors, timeout, findOpts).catch(() => null) || querySelectorFirst(selectors, findOpts);
-        }
-        if (!table) table = Z.filterValidTables()[0];
-        if (!table) throw new Error('Không tìm thấy bảng dữ liệu để trích xuất');
-
-        if (s.revealCopy) {
-          table.querySelectorAll('[onclick*="copyToClipboard"]').forEach(Z.revealCopyValue);
-        }
         const skipFirst = Number(s.skipRows) || 0;
         const skipLast = Number(s.skipLastRows) || 0;
         const pickCols = parseColList(s.cols);
+        const hasBody = (t) => t.querySelectorAll('tbody tr').length > 0;
+        const notCalendar = (t) => !isCalendarTable(t);
 
-        let trs = Array.from(table.querySelectorAll('tbody tr')).slice(skipFirst);
-        if (skipLast > 0) trs = trs.slice(0, Math.max(0, trs.length - skipLast));
-        if (s.includeFooter) {
-          trs = trs.concat(Array.from(table.querySelectorAll('tfoot tr')));
-        }
+        const findTable = () => {
+          const picked = selectors.length ? querySelectorAllFirst(selectors, findOpts).filter(notCalendar) : [];
+          const found = picked.find(hasBody);
+          if (found) return found;
+          const all = Array.from(document.querySelectorAll('table')).filter(notCalendar);
+          return all.find(hasBody) || picked[0] || all[0] || null;
+        };
 
-        for (const tr of trs) {
-          const rawCells = Array.from(tr.querySelectorAll('td, th')).map((td) => readNodeAttr(td, attr));
-          const cells = pickCols.length ? pickCols.map((ci) => (rawCells[ci] !== undefined ? rawCells[ci] : '')) : rawCells;
-          if (cells.length && Z.hasRealData(cells)) {
-            collectedRows.push(vars.inputItem ? [vars.inputItem, ...cells] : cells);
+        const readRows = (table, useAttr) => {
+          let trs = Array.from(table.querySelectorAll('tbody tr')).slice(skipFirst);
+          if (skipLast > 0) trs = trs.slice(0, Math.max(0, trs.length - skipLast));
+          if (s.includeFooter) trs = trs.concat(Array.from(table.querySelectorAll('tfoot tr')));
+          return trs
+            .map((tr) => {
+              const raw = Array.from(tr.querySelectorAll('td, th')).map((td) => readNodeAttr(td, useAttr));
+              return pickCols.length ? pickCols.map((ci) => (raw[ci] !== undefined ? raw[ci] : '')) : raw;
+            })
+            .filter((cells) => cells.length && Z.hasRealData(cells));
+        };
+
+        // Đọc lặp lại: CRM có thể đang render lại bảng đúng lúc bấm Tiếp tục.
+        const end = Date.now() + Math.min(timeout, 8000);
+        let table = null;
+        let rows = [];
+        for (;;) {
+          await checkAppStates();
+          table = findTable();
+          if (table) {
+            if (s.revealCopy) table.querySelectorAll('[onclick*="copyToClipboard"]').forEach(Z.revealCopyValue);
+            rows = readRows(table, attr);
+            // Thuộc tính HTML cấu hình sai (vd: value) làm mọi ô <td> rỗng -> đọc lại bằng innerText.
+            if (!rows.length && attr && attr !== 'innerText') {
+              rows = readRows(table, 'innerText');
+              if (rows.length) await saveDiag({ stage: 'attr_fallback', attr });
+            }
           }
+          if (rows.length || Date.now() >= end) break;
+          await sleep(400);
         }
+
+        if (!rows.length) {
+          const err = new Error(table
+            ? `Đọc được 0 dòng (tbody=${table.querySelectorAll('tbody tr').length}, attr=${attr || 'innerText'}, cols=${pickCols.join(',') || 'tất cả'}, bỏ đầu=${skipFirst}, bỏ cuối=${skipLast})`
+            : 'Không tìm thấy bảng dữ liệu');
+          err.diag = {
+            selectors, attr, pickCols, skipFirst, skipLast,
+            tables: document.querySelectorAll('table').length,
+            iframes: document.querySelectorAll('iframe').length,
+            html: table ? table.outerHTML.slice(0, 1500) : ''
+          };
+          throw err;
+        }
+
+        for (const cells of rows) collectedRows.push(vars.inputItem ? [vars.inputItem, ...cells] : cells);
         if (delayAfter > 0) await sleep(delayAfter);
         break;
       }
@@ -315,7 +389,7 @@
       for (let attempt = 0; attempt <= maxRetries; attempt++) {
         await checkAppStates();
         const retryTag = attempt > 0 ? ` (Thử lại ${attempt}/${maxRetries})` : '';
-        setStatus(`[${label}] Bước ${i + 1}/${steps.length}: ${stepTitle}${retryTag}...`);
+        setStatus(`[${label} · ${BUILD}] Bước ${i + 1}/${steps.length}: ${stepTitle}${retryTag}...`);
         try {
           await runSingleStep(s, vars, collectedRows, label);
           break;
@@ -325,8 +399,23 @@
             await sleep(800);
             continue;
           }
+          if (s.type === 'extract_table') {
+            await saveDiag({ stage: 'extract', step: stepTitle, error: err.message, ...(err.diag || {}) });
+          }
           if (onError === 'stop') {
             throw err;
+          } else if (s.type === 'extract_table') {
+            // Bước cào không bao giờ được bỏ qua âm thầm.
+            const choice = await Z.waitForUser({
+              variant: 'center', tone: 'red',
+              heading: `Lỗi bước "${stepTitle}" (${BUILD})`,
+              lines: [err.message, 'Kiểm tra bảng trên trang rồi chọn:'],
+              buttons: [
+                { label: '↻ Đọc lại bảng', tone: 'blue', value: 'retry' },
+                { label: 'Bỏ qua bước này', tone: 'red', value: 'skip' }
+              ]
+            });
+            if (choice !== 'skip') { attempt--; continue; }
           } else if (onError === 'pause') {
             setStatus(`[${label}] Lỗi bước "${stepTitle}": ${err.message}. Xử lý rồi bấm Tiếp tục.`, 'status-paused');
             setPaused(true);
