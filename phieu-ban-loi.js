@@ -47,8 +47,8 @@
           await sleep(500);
 
           // 2. Chọn Brand nếu cần
-          if (brandSelectCode(taskState.brand)) {
-              var bVal = brandSelectCode(taskState.brand);
+          if (Z.adminBrandCode(taskState.brand)) {
+              var bVal = Z.adminBrandCode(taskState.brand);
               if (sElInit) { sElInit.textContent = `[Phiếu Bán Lỗi] Chọn brand ${bVal}...`; }
               await selectMultiselectOption(bVal, 12000);
               await sleep(400);
@@ -124,6 +124,8 @@
               if (typeof jQuery !== 'undefined') jQuery(actionEl).trigger('change');
               await sleep(300);
           }
+
+          await Z.selectAdminBrand(Z.adminBrandCode(taskState.brand));
 
           var sEl = document.getElementById('scraper-status');
           if (sEl) { 

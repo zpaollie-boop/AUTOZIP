@@ -82,9 +82,9 @@
           await sleep(500);
 
           // 2. Chọn Brand (186/592) qua multiselect dropdown
-          if (brandSelectCode(taskState.brand)) {
-              if (sEl) { sEl.textContent = `[Lô Đề LSC] Chọn brand ${brandSelectCode(taskState.brand)}...`; }
-              await selectMultiselectOption(brandSelectCode(taskState.brand), 12000);
+          if (Z.adminBrandCode(taskState.brand)) {
+              if (sEl) { sEl.textContent = `[Lô Đề LSC] Chọn brand ${Z.adminBrandCode(taskState.brand)}...`; }
+              await selectMultiselectOption(Z.adminBrandCode(taskState.brand), 12000);
               await sleep(400);
           }
 
@@ -363,8 +363,8 @@
               uidInput.dispatchEvent(new Event('input', { bubbles: true }));
               uidInput.dispatchEvent(new Event('change', { bubbles: true }));
 
-              if (brandSelectCode(taskState.brand)) {
-                  await selectMultiselectOption(brandSelectCode(taskState.brand));
+              if (Z.adminBrandCode(taskState.brand)) {
+                  await selectMultiselectOption(Z.adminBrandCode(taskState.brand));
               }
 
               let dateCreatedSelect = document.getElementById('date_option_created') || document.querySelector('select[name="datetime_created"]');
@@ -672,6 +672,7 @@
               uidInput.dispatchEvent(new Event('input', { bubbles: true }));
               uidInput.dispatchEvent(new Event('change', { bubbles: true }));
 
+              await Z.selectAdminBrand(Z.adminBrandCode(taskState.brand));
               dateSelect.value = "3_MONTH";
               dateSelect.dispatchEvent(new Event('change', { bubbles: true }));
               if (typeof jQuery !== 'undefined') jQuery(dateSelect).trigger('change');

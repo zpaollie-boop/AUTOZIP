@@ -28,9 +28,9 @@
           await sleep(500);
 
           // 2. Chọn Brand nếu cần
-          if (brandSelectCode(taskState.brand)) {
-              if (sElInit) { sElInit.textContent = `[Hũ Jackpot] Chọn brand ${brandSelectCode(taskState.brand)}...`; }
-              await selectMultiselectOption(brandSelectCode(taskState.brand), 12000);
+          if (Z.adminBrandCode(taskState.brand)) {
+              if (sElInit) { sElInit.textContent = `[Hũ Jackpot] Chọn brand ${Z.adminBrandCode(taskState.brand)}...`; }
+              await selectMultiselectOption(Z.adminBrandCode(taskState.brand), 12000);
               await sleep(400);
           }
 
@@ -146,8 +146,8 @@
           await checkAppStates();
           await waitForElement('input[name="winlost_from"]', 10000).catch(()=>{});
 
-          if (brandSelectCode(taskState.brand)) {
-              await selectMultiselectOption(brandSelectCode(taskState.brand));
+          if (Z.adminBrandCode(taskState.brand)) {
+              await selectMultiselectOption(Z.adminBrandCode(taskState.brand));
           }
 
           var dateOptBL = document.getElementById('date_option_created');

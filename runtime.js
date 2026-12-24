@@ -29,6 +29,7 @@
   };
 
   const brandSelectCode = (brandId) => (ZIPAUTO_CONFIG.BRANDS[brandId] && ZIPAUTO_CONFIG.BRANDS[brandId].selectCode) || null;
+  const adminBrandCode = (brandId) => (ZIPAUTO_CONFIG.BRANDS[brandId] && ZIPAUTO_CONFIG.BRANDS[brandId].adminBranchCode) || brandSelectCode(brandId);
   const ticketPrefix = (brandId) => (ZIPAUTO_CONFIG.BRANDS[brandId] ? ZIPAUTO_CONFIG.BRANDS[brandId].ticketPrefix + '_' : '');
   const plusTicketPrefix = (brandId) => (ZIPAUTO_CONFIG.BRANDS[brandId] ? ZIPAUTO_CONFIG.BRANDS[brandId].plusTicketPrefix + '_' : '');
 
@@ -121,18 +122,32 @@
     return style.pointerEvents !== 'none';
   }
 
+  /** Điều kiện nhận diện ô mục tiêu: name, option mặc định, placeholder (ô nào có khai báo thì phải khớp). */
+  function matchesDom(el, m) {
+    const eq = (a, b) => String(a || '').trim().toLowerCase() === String(b).trim().toLowerCase();
+    const name = el.getAttribute('name');
+    if (m.name && !eq(name, m.name) && !eq(name, `${m.name}[]`)) return false;
+    const ph = el.getAttribute('placeholder') || el.getAttribute('data-placeholder') || (el.querySelector('span.placeholder') || {}).textContent;
+    if (m.placeholder && !eq(ph, m.placeholder)) return false;
+    return !m.option || Array.from(el.options || []).some((o) => eq(o.value, m.option) || eq(o.textContent, m.option));
+  }
+
   function querySelectorAllFirst(selectorOrList, opts = {}) {
     const root = opts.root || document;
     const list = Array.isArray(selectorOrList) ? selectorOrList : [selectorOrList];
     const visibleOnly = !!opts.visibleOnly || opts.waitUntil === 'visible' || opts.waitUntil === 'clickable';
     const clickableOnly = opts.waitUntil === 'clickable';
 
-    for (const sel of list) {
+    const m = opts.match;
+    const filtering = !!(m && (m.name || m.option || m.placeholder));
+    // Có điều kiện nhận diện: nếu các selector đều trượt thì quét mọi ô form, không bao giờ lấy ô không khớp.
+    for (const sel of filtering ? [...list, 'select, input, textarea'] : list) {
       if (!sel || typeof sel !== 'string') continue;
       try {
         let nodes = Array.from(root.querySelectorAll(sel.trim()));
         if (clickableOnly) nodes = nodes.filter(isElementClickable);
         else if (visibleOnly) nodes = nodes.filter(isElementVisible);
+        if (filtering) nodes = nodes.filter((n) => matchesDom(n, m));
         if (nodes.length) return nodes;
       } catch (_) {}
     }
@@ -282,7 +297,7 @@
   }
 
   Object.assign(Z, {
-    state, STOPPED, sleep, brandSelectCode, ticketPrefix, plusTicketPrefix,
+    state, STOPPED, sleep, brandSelectCode, adminBrandCode, ticketPrefix, plusTicketPrefix,
     haltRun, checkAppStates, setPaused, applyRemoteControl,
     saveTaskState, isElementVisible, isElementClickable,
     querySelectorFirst, querySelectorAllFirst, waitForElement, waitForElementGone,

@@ -73,6 +73,51 @@
     input.dispatchEvent(new KeyboardEvent('keyup', { bubbles: true, key: value.slice(-1) }));
   }
 
+  /** <select> Branch của Admin (Select2): nhờ service worker chọn trong MAIN world của trang. */
+  /** Thao tác như người dùng: bấm mở ô Select2 của <select>, gõ mã, bấm vào kết quả. */
+  async function pickSelect2(el, value) {
+    const want = norm(value);
+    const chosen = () => norm(el.options[el.selectedIndex] && el.options[el.selectedIndex].textContent) === want;
+    if (chosen()) return true;
+    const box = el.nextElementSibling && el.nextElementSibling.querySelector('.select2-selection');
+    if (!box) return false;
+    box.scrollIntoView({ block: 'center' });
+    fireMouse(box, ['mousedown', 'mouseup']);
+    await sleep(500);
+    setSelect2Search(document.querySelector('.select2-container--open .select2-search__field'), value);
+    for (let i = 0; i < 10; i++) {
+      await sleep(300);
+      const opt = Array.from(document.querySelectorAll('.select2-container--open .select2-results__option'))
+        .find((o) => norm(o.textContent) === want);
+      if (opt) {
+        fireMouse(opt, ['mouseover', 'mouseenter', 'mousedown', 'mouseup']);
+        await sleep(400);
+        return chosen();
+      }
+    }
+    fireMouse(box, ['mousedown']); // đóng lại nếu không thấy kết quả
+    return false;
+  }
+
+  async function selectAdminBrand(value, selectors, match) {
+    if (!value) return false;
+    const cfg = ZIPAUTO_CONFIG.resolveDomConfig({ selectorKey: 'brand_select_admin' }, Z.state.brandId);
+    const sels = selectors && selectors.length ? selectors : cfg.selectors;
+    const el = Z.querySelectorAllFirst(sels, { match: match || cfg.match })
+      .find((x) => x.tagName === 'SELECT' && Array.from(x.options).some((o) => norm(o.value) === norm(value) || norm(o.textContent) === norm(value)));
+    if (!el) return false;
+    if (!(await pickSelect2(el, value))) {
+      // Dự phòng: gán qua jQuery của trang
+      el.setAttribute('data-zipauto-target', '1');
+      const res = await chrome.runtime.sendMessage({ action: 'SET_ADMIN_BRAND', selectors: ['select[data-zipauto-target]'], value }).catch((e) => ({ error: e.message }));
+      el.removeAttribute('data-zipauto-target');
+      if (!res || !res.ok) { console.warn('[ZIPAUTO] Không chọn được Branch Admin', value, res); return false; }
+    }
+    await sleep(300);
+    Z.setStatus(`✓ Đã chọn Branch Admin: ${value} (select name="${el.name}")`);
+    return true;
+  }
+
   async function selectMultiselectOption(value, timeout = 12000, opts = {}) {
     if (!value) return false;
     const valUpper = value.trim().toUpperCase();
@@ -82,7 +127,14 @@
 
     while (Date.now() - start < timeout) {
       await Z.checkAppStates();
+      if (!targetDropdown && await selectAdminBrand(value)) return true;
       const dropdowns = targetDropdown ? [targetDropdown] : Array.from(document.querySelectorAll('.multiselect-dropdown'));
+      if (!targetDropdown && /^[A-Z]{2}\d{6}$/.test(valUpper)) {
+        const hasSelect = !!document.querySelector('select[name="branch"]:not([data-multiselect-init])');
+        for (let i = dropdowns.length - 1; i >= 0; i--) {
+          if (hasSelect || !dropdowns[i].querySelector(`div[data-search="${valUpper}" i]`)) dropdowns.splice(i, 1);
+        }
+      }
       if (dropdowns.length === 0) {
         await sleep(300);
         continue;
@@ -138,6 +190,9 @@
 
       await sleep(400);
     }
+    const names = Array.from(document.querySelectorAll('select')).map((x) => x.name || x.id).filter(Boolean).join(', ');
+    Z.setStatus(`Không chọn được "${value}". Select trên trang: ${names || 'không có'}`, 'status-paused');
+    console.warn(`[ZIPAUTO] Select trên trang: ${names}`);
     console.warn(`[ZIPAUTO] Hết thời gian chờ multiselect option: "${value}"`);
     return false;
   }
@@ -242,7 +297,7 @@
 
   async function selectBrandIfNeeded(brandId, label, opts = {}) {
     const code = Z.brandSelectCode(brandId);
-    if (!code) return;
+    if (!code || await selectAdminBrand(code)) return;
     const domCfg = opts.selectors && opts.selectors.length
       ? opts
       : ZIPAUTO_CONFIG.resolveDomConfig({ selectorKey: 'brand_select' }, brandId);
@@ -615,7 +670,7 @@
   Object.assign(Z, {
     setNativeValue, setInputValue, setSelectValue, clickRadio, selectOptionByText, ensureOnPath,
     selectBrandSelect2, selectProviderSelect2, clearProviderSelect2, selectBrandIfNeeded,
-    selectMultiselectOption, setDateRangePickerValue, autoFillDate, autoFillSingleDate, fillFromTo,
+    selectMultiselectOption, selectAdminBrand, setDateRangePickerValue, autoFillDate, autoFillSingleDate, fillFromTo,
     waitForOptions, waitForCondition,
     filterValidTables, readTableData, readResultTable, waitForTableData, readRowCells, readTableDataText, hasRealData, revealCopyValue, readBetlogESFiltered,
     clickSubmit, unlockCRMSubmit, cleanAndParseNumber, formatVNNumber,

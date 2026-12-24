@@ -90,6 +90,7 @@ textarea.input { resize: vertical; }
 /* Split layout for Flows */
 .split-layout { display: grid; grid-template-columns: 270px 1fr; gap: 16px; align-items: start; }
 .split-left { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 12px; display: flex; flex-direction: column; gap: 10px; max-height: calc(100vh - 140px); position: sticky; top: 20px; }
+.split-right { min-width: 0; }
 .flow-list { display: flex; flex-direction: column; gap: 4px; overflow-y: auto; }
 .flow-item { display: flex; align-items: center; gap: 8px; padding: 8px 10px; border-radius: 8px; border: 1px solid transparent; cursor: pointer; background: transparent; text-align: left; color: var(--ink); font: inherit; width: 100%; }
 .flow-item:hover { background: var(--field); }
@@ -105,7 +106,7 @@ textarea.input { resize: vertical; }
 .scope-bar.is-override { border-color: var(--accent); background: color-mix(in srgb, var(--accent-soft) 45%, var(--surface)); }
 
 /* Query & Step rows */
-.kv-row { display: grid; grid-template-columns: 1fr auto; gap: 8px; align-items: center; }
+.kv-row { display: grid; grid-template-columns: 1fr repeat(4, auto); gap: 8px; align-items: center; }
 .step-card { border: 1px solid var(--line); border-radius: 10px; padding: 11px 13px; background: var(--field); display: flex; flex-direction: column; gap: 9px; }
 .step-card.is-off { opacity: .55; border-style: dashed; }
 .step-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }

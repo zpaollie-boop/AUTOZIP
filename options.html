@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>ZIPAUTO v3.1 — Settings Studio</title>
+    <title>ZIPAUTO Studio v3.3 — Settings Studio</title>
     <link rel="stylesheet" href="options.css" />
   </head>
   <body>
@@ -17,7 +17,7 @@
           </svg>
           <div>
             <h1>ZIPAUTO Studio</h1>
-            <p class="sub">Cấu hình động v3.1</p>
+            <p class="sub">Cấu hình động v3.3</p>
           </div>
         </div>
 
@@ -32,6 +32,7 @@
 
         <div class="sidebar-foot">
           <button type="button" id="btn-save-all" class="btn primary full">💾 Lưu toàn bộ cấu hình</button>
+          <button type="button" id="btn-reset-all-sidebar" class="btn danger full" style="margin-top:6px">↺ Khôi phục mặc định toàn bộ</button>
           <div id="toast" class="toast" role="status"></div>
         </div>
       </aside>
@@ -72,10 +73,11 @@
           <div class="panel-head">
             <div>
               <h2>Quản lý DOM &amp; CSS Selector (Đủ 3 Tầng)</h2>
-              <p class="desc">Quản lý tập trung toàn bộ CSS Selector của Extension: <strong>Tầng 1 (Step/Module) → Tầng 2 (Brand) → Tầng 3 (Toàn cục)</strong>.</p>
+              <p class="desc">Quản lý tập trung toàn bộ CSS Selector của ZIPAUTO Studio: <strong>Tầng 1 (Step/Module) → Tầng 2 (Brand) → Tầng 3 (Toàn cục)</strong>.</p>
             </div>
             <div class="head-actions">
-              <button type="button" id="btn-seed-dom-presets" class="btn">↺ Nạp đủ bộ DOM Extension</button>
+              <button type="button" id="btn-seed-dom-presets" class="btn">↺ Nạp đủ bộ DOM Studio</button>
+              <button type="button" id="btn-reset-all-dom" class="btn danger">↺ Mặc định DOM (Scope này)</button>
               <button type="button" id="btn-add-dom-key" class="btn primary">+ Thêm DOM Key</button>
             </div>
           </div>
@@ -98,6 +100,7 @@
                   <option value="form">Form / Ngày / Nút</option>
                   <option value="table">Bảng &amp; Trạng thái tải</option>
                   <option value="security">Bảo mật / Phiên / OTP</option>
+                  <option value="modules">Các Module Nghiệp Vụ (01–16)</option>
                   <option value="custom_data">Module 13 (Custom Data)</option>
                   <option value="custom">Tùy biến (Custom)</option>
                 </select>
@@ -208,7 +211,7 @@
           <div class="panel-head">
             <div>
               <h2>Sao lưu, Khôi phục &amp; Hệ thống</h2>
-              <p class="desc">Xuất toàn bộ cấu hình ra file JSON để chia sẻ team hoặc khôi phục lại bất cứ lúc nào.</p>
+              <p class="desc">Xuất toàn bộ cấu hình ZIPAUTO Studio ra file JSON để chia sẻ team hoặc khôi phục lại bất cứ lúc nào.</p>
             </div>
           </div>
 
@@ -224,7 +227,7 @@
 
             <div class="card">
               <h3>Bảo mật &amp; Khôi phục mặc định</h3>
-              <p class="muted">Xóa mật khẩu CPBackend đã lưu hoặc đưa toàn bộ cấu hình về trạng thái gốc v3.1.</p>
+              <p class="muted">Xóa mật khẩu CPBackend đã lưu hoặc đưa toàn bộ cấu hình về trạng thái gốc ZIPAUTO Studio v3.3.</p>
               <div class="btn-row">
                 <button type="button" id="btn-clear-pass" class="btn">🗑 Xóa mật khẩu CPBackend</button>
                 <button type="button" id="btn-reset-default" class="btn danger">↺ Khôi phục mặc định</button>

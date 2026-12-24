@@ -1,9 +1,9 @@
 /**
- * ZIPAUTO v3.1 - Cấu hình động dùng chung (Service Worker + Content Script + Popup + Options).
+ * ZIPAUTO Studio v3.3 — Cấu hình động dùng chung (Service Worker + Content Script + Popup + Options).
  * Nguồn duy nhất cho:
  *  - Brand/Domain + Thứ tự Brand (brandOrder)
- *  - Hệ thống CSS Selector 3 tầng (Step -> Brand -> Toàn cục) + Bộ DOM Preset đầy đủ của Extension
- *  - Module/Flow + Ghi đè Flow theo từng Brand (brandOverrides) + Cài đặt sâu từng bước
+ *  - Hệ thống CSS Selector 3 tầng (Step -> Brand -> Toàn cục) + Bộ DOM Preset đầy đủ của Studio
+ *  - Module/Flow (đủ 16 module) + Ghi đè Flow theo từng Brand (brandOverrides) + Cài đặt sâu từng bước
  *  - Đồng bộ hóa 2 chiều File Google Sheets <-> Brand <-> Module Output
  */
 (function (root) {
@@ -12,7 +12,7 @@
   const DEFAULT_CPBACKEND_URL = 'https://brand.cpbackend.com/brand-bo/tickets';
 
   const DEFAULT_GLOBAL_SELECTORS = {
-    // --- Select2 / Brand / Provider ---
+    // --- Select2 / Brand / Provider / Multiselect ---
     brand_select: {
       label: 'Ô chọn Brand (Multiselect / Select2 / Select)',
       category: 'select2',
@@ -26,6 +26,28 @@
         'select[name="branch[]"]'
       ],
       timeout: 8000, attr: '', visibleOnly: true, nth: 0
+    },
+    brand_select_admin: {
+      label: 'Ô chọn Branch Admin (<select> + Select2)',
+      category: 'select2',
+      primary: 'select#branch_on_trans',
+      backups: ['#multiselect-dropdown-custom select[name="branch"]', 'select[name="branch"]', 'select[name="branch[]"]'],
+      timeout: 10000, attr: 'value', visibleOnly: false, nth: 0,
+      matchName: 'branch', matchOption: 'AC183423', matchPlaceholder: ''
+    },
+    multiselect_dropdown: {
+      label: 'Khung Multiselect Dropdown',
+      category: 'select2',
+      primary: '.multiselect-dropdown',
+      backups: ['#multiselect-dropdown-custom .multiselect-dropdown'],
+      timeout: 12000, attr: '', visibleOnly: true, nth: 0
+    },
+    multiselect_search: {
+      label: 'Ô tìm kiếm bên trong Multiselect',
+      category: 'select2',
+      primary: '.multiselect-dropdown-search',
+      backups: [],
+      timeout: 5000, attr: 'value', visibleOnly: true, nth: 0
     },
     provider_select: {
       label: 'Ô chọn Nhà cung cấp (Provider / Vendor)',
@@ -47,6 +69,13 @@
       primary: '.select2-container--open .select2-results__option',
       backups: ['.select2-results__option'],
       timeout: 5000, attr: 'innerText', visibleOnly: false, nth: 0
+    },
+    select2_clear_btn: {
+      label: 'Nút xóa chọn (x) của Select2',
+      category: 'select2',
+      primary: '.select2-selection__clear',
+      backups: [],
+      timeout: 3000, attr: '', visibleOnly: true, nth: 0
     },
 
     // --- Form / Ngày / Nút ---
@@ -123,6 +152,92 @@
       primary: 'input[placeholder*="OTP"]',
       backups: ['input[name="yubico"]', '.otp-modal-container'],
       timeout: 5000, attr: 'value', visibleOnly: true, nth: 0
+    },
+
+    // --- Các Module Nghiệp Vụ (01 -> 16) ---
+    nru_group_by_time: {
+      label: '[01 NRU] Radio nhóm theo thời gian',
+      category: 'modules',
+      primary: 'input#group-by-time[value="time"]',
+      backups: ['input[value="time"]'],
+      timeout: 8000, attr: '', visibleOnly: false, nth: 0
+    },
+    tx_collapse_menu: {
+      label: '[05 SL Phiếu] Menu cha Transaction (sidebar)',
+      category: 'modules',
+      primary: 'a[href="#collapse-Transaction"]',
+      backups: [],
+      timeout: 8000, attr: '', visibleOnly: true, nth: 0
+    },
+    sl_phieu_tab: {
+      label: '[05 SL Phiếu] Link/Tab Processing Overview',
+      category: 'modules',
+      primary: 'a[href*="/processing-overview"]',
+      backups: ['a[href*="processing-overview"]', '.nav-tabs li:nth-child(2) a'],
+      timeout: 8000, attr: '', visibleOnly: true, nth: 0
+    },
+    processing_menu: {
+      label: '[05-06 Processing] Select #processing_menu (Nạp / Rút)',
+      category: 'modules',
+      primary: '#processing_menu',
+      backups: ['select[name="processing_menu"]'],
+      timeout: 10000, attr: 'value', visibleOnly: false, nth: 0
+    },
+    group_by_general_radio: {
+      label: '[05 SL Phiếu] Radio Group By General',
+      category: 'modules',
+      primary: 'input#group-by-general[name="group_by"][value="general"]',
+      backups: ['#group-by-general', 'input[name="group_by"][value="general"]', 'label[for="group-by-general"]', 'input[value="general"]'],
+      timeout: 8000, attr: '', visibleOnly: false, nth: 0
+    },
+    range_footer_row: {
+      label: '[06 Range Phiếu] Dòng tổng tfoot',
+      category: 'modules',
+      primary: '#content-table > div.row.mb-3 > div:nth-child(1) > div > table > tfoot > tr',
+      backups: ['#content-table table tfoot tr', 'table tfoot tr'],
+      timeout: 8000, attr: 'innerText', visibleOnly: false, nth: 0
+    },
+    mb_hour_radio: {
+      label: '[07 MB Khung Giờ] Radio Báo cáo theo giờ (hour)',
+      category: 'modules',
+      primary: 'input#report-time-hour[value="hour"]',
+      backups: ['input#report-time-hour', 'input[value="hour"]'],
+      timeout: 10000, attr: '', visibleOnly: false, nth: 0
+    },
+    pbl_history_tab: {
+      label: '[08 Phiếu Bán Lỗi] Tab Lịch sử mua bán',
+      category: 'modules',
+      primary: 'span.ml5',
+      backups: ['a[href*="history"]'],
+      timeout: 8000, attr: '', visibleOnly: true, nth: 0
+    },
+    hu_betlog_table: {
+      label: '[09 Hũ] Bảng Betlog ES v2',
+      category: 'modules',
+      primary: '#table-betlog-es-v2',
+      backups: ['table.dataTable', 'table'],
+      timeout: 15000, attr: 'innerText', visibleOnly: false, nth: 0
+    },
+    wl_group_by_game_day: {
+      label: '[10 WL ByDay] Radio Game By Day',
+      category: 'modules',
+      primary: 'input[name="group_by"][value="game_by_day"]',
+      backups: [],
+      timeout: 8000, attr: '', visibleOnly: false, nth: 0
+    },
+    lode_game_select: {
+      label: '[11-12 Lô Đề] Ô chọn Sảnh / Game',
+      category: 'modules',
+      primary: 'select[name="game_id"]',
+      backups: ['select[name="provider"]', '#game_id'],
+      timeout: 10000, attr: 'value', visibleOnly: false, nth: 0
+    },
+    ua_deposit_table: {
+      label: '[16 User Analytics] Bảng User Deposit Aff ID',
+      category: 'modules',
+      primary: '#user-deposit-aff-id-table',
+      backups: ['table.dataTable', 'table'],
+      timeout: 15000, attr: 'innerText', visibleOnly: false, nth: 0
     },
 
     // --- Module 13: Custom Data (UID) ---
@@ -256,7 +371,7 @@
 
   const DEFAULT_BRANDS = {
     '122': {
-      id: '122', label: 'BC118122', selectCode: '',
+      id: '122', label: 'BC118122', selectCode: '', adminBranchCode: 'BC118122',
       ticketPrefix: 'ZP', plusTicketPrefix: 'FPBC118122',
       defaultSheetFileId: 'sheet_122',
       defaultSheetId: '123h_LEG-iIlVk_ZAtjo0KK5zl_vV2QOlt9mRZIY68_s',
@@ -300,7 +415,7 @@
     Module_SL_Phieu:        { code: '05', name: 'SL Phiếu Time',  desc: 'Số lượng phiếu theo khung giờ',         host: 'report', path: '/automation/processing-overview', step: 'NAVIGATE_TO_SL_TAB', sheet: 'WH_SLPhieu_Time', builtin: true },
     Module_RangePhieu_MB:   { code: '06', name: 'Range Phiếu MB', desc: 'Dải thời gian xử lý phiếu nạp rút',     host: 'report', path: '/automation/processing-overview', step: FILL, sheet: 'WH_RangePhieu_MB', singleDate: true, builtin: true },
     Module_MB_TheoKhungGio: { code: '07', name: 'MB Khung Giờ',   desc: 'Tổng nạp rút theo khung giờ cố định',   host: 'report', path: '/nr',                             step: FILL, sheet: 'WH_MB_TheoKhungGio', singleDate: true, builtin: true },
-    Module_PhieuBanLoi:     { code: '08', name: 'Phiếu Bán Lỗi',  desc: 'Báo cáo phiếu giao dịch lỗi / bồi hoàn', host: 'admin', path: '/admin/tran_es/index.html',       step: 'NAVIGATE_TO_HISTORY_TAB', sheet: 'WH_PhieuBanLoi', builtin: true },
+    Module_PhieuBanLoi:     { code: '08', name: 'Phiếu Bán Lỗi',  desc: 'Báo cáo phiếu giao dịch lỗi / bồi hoàn', host: 'custom', customUrl: 'https://bo-merge.d002d.com/admin/tran_es/index.html', path: '/admin/tran_es/index.html', step: 'NAVIGATE_TO_HISTORY_TAB', sheet: 'WH_PhieuBanLoi', builtin: true },
     Module_Hu:              { code: '09', name: 'Hũ (Jackpot)',   desc: 'Chi tiết thắng thưởng nổ hũ Slots',     host: 'admin',  path: '/admin/tran_es/index.html',       step: 'FILL_TRAN_ES_JACK', sheet: 'WH_Hu', builtin: true },
     Module_WL_ByDay:        { code: '10', name: 'WL ByDay',       desc: 'Thắng thua chi tiết sản phẩm / sảnh',   host: 'report', path: '/winlose',                        step: FILL, sheet: 'WH_WL_ByDay', builtin: true },
     Module_LodeBM:          { code: '11', name: 'Lô Đề BM',       desc: 'Vé cược lô đề truyền thống BM',         host: 'admin',  path: '/admin/betlog_es/index.html',     step: FILL, sheet: 'WH_LodeBM', singleDate: true, builtin: true },
@@ -316,7 +431,7 @@
 
   const DEFAULT_MODULE_STEPS = {
     Module_NRU: [
-      { name: 'Chọn nhóm theo thời gian', type: 'click', enabled: true, selector: 'input#group-by-time[value="time"]', backupSelectors: ['input[value="time"]'], timeout: 8000, delayBefore: 0, delayAfter: 500, onError: 'continue', note: 'Radio group-by-time' },
+      { name: 'Chọn nhóm theo thời gian', type: 'click_radio', enabled: true, selectorKey: 'nru_group_by_time', timeout: 8000, delayBefore: 0, delayAfter: 500, onError: 'continue', note: 'Radio group-by-time' },
       { name: 'Chọn Brand', type: 'select_brand', enabled: true, selectorKey: 'brand_select', dropdownMode: 'auto', clearExistingTags: true, timeout: 8000, delayAfter: 400, onError: 'continue', note: 'Chọn Brand (186/592)' },
       { name: 'Điền khoảng ngày', type: 'fill_date', enabled: true, selectorKey: 'date_range_input', dateMode: 'range', timeout: 10000, delayAfter: 500, onError: 'continue', note: 'Điền khoảng ngày báo cáo' },
       { name: 'Bấm Tìm kiếm', type: 'submit', enabled: true, selectorKey: 'submit_btn', wide: true, unlockDisabled: true, timeout: 8000, delayAfter: 500, onError: 'continue', note: 'Submit form' },
@@ -337,21 +452,122 @@
       { name: 'Xác nhận bảng MB Day', type: 'pause_user', enabled: true, value: 'Kiểm tra bảng MB Day rồi bấm Tiếp tục...', tone: 'amber', note: 'Chờ xác nhận bảng' },
       { name: 'Trích xuất bảng MB Day', type: 'extract_table', enabled: true, selector: '', selectorKey: 'result_table', skipRows: 0, note: 'Đọc bảng kết quả' }
     ],
+    Module_Detail_MB: [
+      // --- LẦN 1: Tổng (không lọc Provider) ---
+      { name: '[Lần 1 · Tổng] Chọn Brand', type: 'select_brand', enabled: true, selectorKey: 'brand_select', dropdownMode: 'auto', clearExistingTags: true, delayAfter: 400, note: 'Lần 1 - Chọn Brand' },
+      { name: '[Lần 1 · Tổng] Xóa Provider', type: 'select_provider', enabled: true, selectorKey: 'provider_select', value: '', clearProvider: true, delayAfter: 400, onError: 'continue', note: 'Lần 1 - Tất cả Provider' },
+      { name: '[Lần 1 · Tổng] Điền khoảng ngày', type: 'fill_date', enabled: true, selectorKey: 'date_range_input', dateMode: 'range', delayAfter: 500, note: 'Lần 1 - Điền ngày' },
+      { name: '[Lần 1 · Tổng] Bấm Tìm kiếm', type: 'submit', enabled: true, selectorKey: 'submit_btn', unlockDisabled: true, delayAfter: 500, note: 'Lần 1 - Submit' },
+      { name: '[Lần 1 · Tổng] Xác nhận bảng', type: 'pause_user', enabled: true, value: 'Chi tiết MB (Lần 1 - Tổng): Kiểm tra bảng rồi bấm Tiếp tục...', tone: 'amber', note: 'Lần 1 - Chờ xác nhận' },
+      { name: '[Lần 1 · Tổng] Trích xuất bảng', type: 'extract_table', enabled: true, selector: '', selectorKey: 'result_table', rowPrefix: 'Tong', skipRows: 0, note: 'Lần 1 - Đọc bảng' },
+      // --- LẦN 2: Provider INTERNAL ---
+      { name: '[Lần 2 · INTERNAL] Chọn Provider INTERNAL', type: 'select_provider', enabled: true, selectorKey: 'provider_select', value: 'INTERNAL', clearProvider: false, delayAfter: 400, note: 'Lần 2 - Lọc INTERNAL' },
+      { name: '[Lần 2 · INTERNAL] Bấm Tìm kiếm', type: 'submit', enabled: true, selectorKey: 'submit_btn', unlockDisabled: true, delayAfter: 500, note: 'Lần 2 - Submit' },
+      { name: '[Lần 2 · INTERNAL] Xác nhận bảng', type: 'pause_user', enabled: true, value: 'Chi tiết MB (Lần 2 - INTERNAL): Kiểm tra bảng rồi bấm Tiếp tục...', tone: 'amber', note: 'Lần 2 - Chờ xác nhận' },
+      { name: '[Lần 2 · INTERNAL] Trích xuất bảng', type: 'extract_table', enabled: true, selector: '', selectorKey: 'result_table', rowPrefix: 'INTERNAL', skipRows: 0, note: 'Lần 2 - Đọc bảng' }
+    ],
+    Module_SL_Phieu: [
+      // --- ĐIỀU HƯỚNG ---
+      { name: '[Điều hướng] Mở menu Transaction', type: 'click', enabled: true, selectorKey: 'tx_collapse_menu', delayAfter: 800, onError: 'continue', note: 'Mở menu cha Transaction (nếu chưa ở trang)' },
+      { name: '[Điều hướng] Mở tab Processing Overview', type: 'click', enabled: true, selectorKey: 'sl_phieu_tab', delayAfter: 1200, onError: 'continue', note: 'Chuyển tab SL Phiếu' },
+      // --- LẦN 1: TONG MUA (deposited_time + Clear Provider) ---
+      { name: '[Lần 1 · Tong Mua] Chọn deposited_time', type: 'select_option', enabled: true, selectorKey: 'processing_menu', value: 'deposited_time', matchBy: 'value', delayAfter: 1000, note: 'Lần 1 - Menu Nạp' },
+      { name: '[Lần 1 · Tong Mua] Chọn Radio General', type: 'click_radio', enabled: true, selectorKey: 'group_by_general_radio', delayAfter: 400, onError: 'continue', note: 'Lần 1 - Nhóm General' },
+      { name: '[Lần 1 · Tong Mua] Chọn Brand', type: 'select_brand', enabled: true, selectorKey: 'brand_select', dropdownMode: 'auto', clearExistingTags: true, delayAfter: 400, note: 'Lần 1 - Chọn Brand' },
+      { name: '[Lần 1 · Tong Mua] Xóa Provider (Tất cả)', type: 'select_provider', enabled: true, selectorKey: 'provider_select', value: '', clearProvider: true, timeout: 8000, delayAfter: 400, onError: 'continue', note: 'Lần 1 - Clear Provider' },
+      { name: '[Lần 1 · Tong Mua] Điền khoảng ngày', type: 'fill_date', enabled: true, selectorKey: 'date_range_input', dateMode: 'range', delayAfter: 500, note: 'Lần 1 - Điền ngày' },
+      { name: '[Lần 1 · Tong Mua] Bấm Tìm kiếm', type: 'submit', enabled: true, selectorKey: 'submit_btn', wide: true, unlockDisabled: true, delayAfter: 500, note: 'Lần 1 - Submit' },
+      { name: '[Lần 1 · Tong Mua] Xác nhận bảng / Yubikey', type: 'pause_user', enabled: true, value: 'LẦN 1 (Tong Mua): Chờ kết quả / Yubikey rồi bấm Tiếp tục...', tone: 'amber', note: 'Lần 1 - Chờ xác nhận' },
+      { name: '[Lần 1 · Tong Mua] Trích xuất bảng', type: 'extract_table', enabled: true, selector: '', selectorKey: 'result_table', rowPrefix: 'Tong Mua', skipRows: 0, note: 'Lần 1 - Gắn nhãn Tong Mua' },
+      // --- LẦN 2: INTERNAL MUA (deposited_time + Provider Internal) ---
+      { name: '[Lần 2 · Internal Mua] Chọn deposited_time', type: 'select_option', enabled: true, selectorKey: 'processing_menu', value: 'deposited_time', matchBy: 'value', delayAfter: 1000, note: 'Lần 2 - Menu Nạp' },
+      { name: '[Lần 2 · Internal Mua] Chọn Radio General', type: 'click_radio', enabled: true, selectorKey: 'group_by_general_radio', delayAfter: 400, onError: 'continue', note: 'Lần 2 - Nhóm General' },
+      { name: '[Lần 2 · Internal Mua] Chọn Brand', type: 'select_brand', enabled: true, selectorKey: 'brand_select', dropdownMode: 'auto', clearExistingTags: true, delayAfter: 400, note: 'Lần 2 - Chọn Brand' },
+      { name: '[Lần 2 · Internal Mua] Chọn Provider Internal', type: 'select_provider', enabled: true, selectorKey: 'provider_select', value: 'Internal', clearProvider: false, timeout: 8000, delayAfter: 400, onError: 'continue', note: 'Lần 2 - Provider Internal' },
+      { name: '[Lần 2 · Internal Mua] Điền khoảng ngày', type: 'fill_date', enabled: true, selectorKey: 'date_range_input', dateMode: 'range', delayAfter: 500, note: 'Lần 2 - Điền ngày' },
+      { name: '[Lần 2 · Internal Mua] Bấm Tìm kiếm', type: 'submit', enabled: true, selectorKey: 'submit_btn', wide: true, unlockDisabled: true, delayAfter: 500, note: 'Lần 2 - Submit' },
+      { name: '[Lần 2 · Internal Mua] Xác nhận bảng / Yubikey', type: 'pause_user', enabled: true, value: 'LẦN 2 (Internal Mua): Chờ kết quả / Yubikey rồi bấm Tiếp tục...', tone: 'amber', note: 'Lần 2 - Chờ xác nhận' },
+      { name: '[Lần 2 · Internal Mua] Trích xuất bảng', type: 'extract_table', enabled: true, selector: '', selectorKey: 'result_table', rowPrefix: 'Internal Mua', skipRows: 0, note: 'Lần 2 - Gắn nhãn Internal Mua' },
+      // --- LẦN 3: TONG BAN (withdrawn_time + Clear Provider) ---
+      { name: '[Lần 3 · Tong Ban] Chọn withdrawn_time', type: 'select_option', enabled: true, selectorKey: 'processing_menu', value: 'withdrawn_time', matchBy: 'value', delayAfter: 1000, note: 'Lần 3 - Menu Rút' },
+      { name: '[Lần 3 · Tong Ban] Chọn Radio General', type: 'click_radio', enabled: true, selectorKey: 'group_by_general_radio', delayAfter: 400, onError: 'continue', note: 'Lần 3 - Nhóm General' },
+      { name: '[Lần 3 · Tong Ban] Chọn Brand', type: 'select_brand', enabled: true, selectorKey: 'brand_select', dropdownMode: 'auto', clearExistingTags: true, delayAfter: 400, note: 'Lần 3 - Chọn Brand' },
+      { name: '[Lần 3 · Tong Ban] Xóa Provider (Tất cả)', type: 'select_provider', enabled: true, selectorKey: 'provider_select', value: '', clearProvider: true, timeout: 8000, delayAfter: 400, onError: 'continue', note: 'Lần 3 - Clear Provider' },
+      { name: '[Lần 3 · Tong Ban] Điền khoảng ngày', type: 'fill_date', enabled: true, selectorKey: 'date_range_input', dateMode: 'range', delayAfter: 500, note: 'Lần 3 - Điền ngày' },
+      { name: '[Lần 3 · Tong Ban] Bấm Tìm kiếm', type: 'submit', enabled: true, selectorKey: 'submit_btn', wide: true, unlockDisabled: true, delayAfter: 500, note: 'Lần 3 - Submit' },
+      { name: '[Lần 3 · Tong Ban] Xác nhận bảng / Yubikey', type: 'pause_user', enabled: true, value: 'LẦN 3 (Tong Ban): Chờ kết quả / Yubikey rồi bấm Tiếp tục...', tone: 'amber', note: 'Lần 3 - Chờ xác nhận' },
+      { name: '[Lần 3 · Tong Ban] Trích xuất bảng', type: 'extract_table', enabled: true, selector: '', selectorKey: 'result_table', rowPrefix: 'Tong Ban', skipRows: 0, note: 'Lần 3 - Gắn nhãn Tong Ban' },
+      // --- LẦN 4: INTERNAL BAN (withdrawn_time + Provider Internal) ---
+      { name: '[Lần 4 · Internal Ban] Chọn withdrawn_time', type: 'select_option', enabled: true, selectorKey: 'processing_menu', value: 'withdrawn_time', matchBy: 'value', delayAfter: 1000, note: 'Lần 4 - Menu Rút' },
+      { name: '[Lần 4 · Internal Ban] Chọn Radio General', type: 'click_radio', enabled: true, selectorKey: 'group_by_general_radio', delayAfter: 400, onError: 'continue', note: 'Lần 4 - Nhóm General' },
+      { name: '[Lần 4 · Internal Ban] Chọn Brand', type: 'select_brand', enabled: true, selectorKey: 'brand_select', dropdownMode: 'auto', clearExistingTags: true, delayAfter: 400, note: 'Lần 4 - Chọn Brand' },
+      { name: '[Lần 4 · Internal Ban] Chọn Provider Internal', type: 'select_provider', enabled: true, selectorKey: 'provider_select', value: 'Internal', clearProvider: false, timeout: 8000, delayAfter: 400, onError: 'continue', note: 'Lần 4 - Provider Internal' },
+      { name: '[Lần 4 · Internal Ban] Điền khoảng ngày', type: 'fill_date', enabled: true, selectorKey: 'date_range_input', dateMode: 'range', delayAfter: 500, note: 'Lần 4 - Điền ngày' },
+      { name: '[Lần 4 · Internal Ban] Bấm Tìm kiếm', type: 'submit', enabled: true, selectorKey: 'submit_btn', wide: true, unlockDisabled: true, delayAfter: 500, note: 'Lần 4 - Submit' },
+      { name: '[Lần 4 · Internal Ban] Xác nhận bảng / Yubikey', type: 'pause_user', enabled: true, value: 'LẦN 4 (Internal Ban): Chờ kết quả / Yubikey rồi bấm Tiếp tục...', tone: 'amber', note: 'Lần 4 - Chờ xác nhận' },
+      { name: '[Lần 4 · Internal Ban] Trích xuất bảng', type: 'extract_table', enabled: true, selector: '', selectorKey: 'result_table', rowPrefix: 'Internal Ban', skipRows: 0, note: 'Lần 4 - Gắn nhãn Internal Ban' }
+    ],
+    Module_RangePhieu_MB: [
+      // --- LẦN 1: NẠP (deposited_time) ---
+      { name: '[Lần 1 · Nạp] Chọn deposited_time', type: 'select_option', enabled: true, selectorKey: 'processing_menu', value: 'deposited_time', matchBy: 'value', delayAfter: 1000, note: 'Lần 1 - Bảng Nạp' },
+      { name: '[Lần 1 · Nạp] Chọn Brand', type: 'select_brand', enabled: true, selectorKey: 'brand_select', dropdownMode: 'auto', clearExistingTags: true, delayAfter: 400, note: 'Lần 1 - Chọn Brand' },
+      { name: '[Lần 1 · Nạp] Điền khoảng ngày', type: 'fill_date', enabled: true, selectorKey: 'date_range_input', dateMode: 'range', delayAfter: 500, note: 'Lần 1 - Điền ngày' },
+      { name: '[Lần 1 · Nạp] Bấm Tìm kiếm', type: 'submit', enabled: true, selectorKey: 'submit_btn', wide: true, unlockDisabled: true, delayAfter: 500, note: 'Lần 1 - Submit' },
+      { name: '[Lần 1 · Nạp] Xác nhận bảng Nạp', type: 'pause_user', enabled: true, value: 'Range Phiếu (Nạp): Kiểm tra bảng rồi bấm Tiếp tục...', tone: 'amber', note: 'Lần 1 - Chờ xác nhận' },
+      { name: '[Lần 1 · Nạp] Trích xuất bảng Nạp', type: 'extract_table', enabled: true, selector: '', selectorKey: 'result_table', rowPrefix: 'Nạp', includeFooter: true, skipRows: 0, note: 'Lần 1 - Đọc bảng + dòng tổng' },
+      // --- LẦN 2: RÚT (withdrawn_time) ---
+      { name: '[Lần 2 · Rút] Chọn withdrawn_time', type: 'select_option', enabled: true, selectorKey: 'processing_menu', value: 'withdrawn_time', matchBy: 'value', delayAfter: 1000, note: 'Lần 2 - Bảng Rút' },
+      { name: '[Lần 2 · Rút] Chọn Brand', type: 'select_brand', enabled: true, selectorKey: 'brand_select', dropdownMode: 'auto', clearExistingTags: true, delayAfter: 400, note: 'Lần 2 - Chọn Brand' },
+      { name: '[Lần 2 · Rút] Điền khoảng ngày', type: 'fill_date', enabled: true, selectorKey: 'date_range_input', dateMode: 'range', delayAfter: 500, note: 'Lần 2 - Điền ngày' },
+      { name: '[Lần 2 · Rút] Bấm Tìm kiếm', type: 'submit', enabled: true, selectorKey: 'submit_btn', wide: true, unlockDisabled: true, delayAfter: 500, note: 'Lần 2 - Submit' },
+      { name: '[Lần 2 · Rút] Xác nhận bảng Rút', type: 'pause_user', enabled: true, value: 'Range Phiếu (Rút): Kiểm tra bảng rồi bấm Tiếp tục...', tone: 'amber', note: 'Lần 2 - Chờ xác nhận' },
+      { name: '[Lần 2 · Rút] Trích xuất bảng Rút', type: 'extract_table', enabled: true, selector: '', selectorKey: 'result_table', rowPrefix: 'Rút', includeFooter: true, skipRows: 0, note: 'Lần 2 - Đọc bảng + dòng tổng' }
+    ],
+    Module_MB_TheoKhungGio: [
+      { name: 'Chọn Radio Theo Giờ (hour)', type: 'click_radio', enabled: true, selectorKey: 'mb_hour_radio', delayAfter: 800, note: 'Bật chế độ báo cáo theo giờ' },
+      { name: 'Chọn Brand', type: 'select_brand', enabled: true, selectorKey: 'brand_select', dropdownMode: 'auto', clearExistingTags: true, delayAfter: 400, note: 'Chọn Brand' },
+      { name: 'Điền 1 ngày đơn', type: 'fill_date', enabled: true, selectorKey: 'date_single_input', dateMode: 'single', delayAfter: 500, note: 'Điền ngày đơn' },
+      { name: 'Bấm Tìm kiếm', type: 'submit', enabled: true, selectorKey: 'submit_btn', wide: true, unlockDisabled: true, delayAfter: 500, note: 'Bấm tìm kiếm' },
+      { name: 'Xác nhận MB Khung Giờ', type: 'pause_user', enabled: true, value: 'Kiểm tra bảng MB Khung Giờ rồi bấm Tiếp tục...', tone: 'amber', note: 'Chờ xác nhận bảng' },
+      { name: 'Trích xuất MB Khung Giờ', type: 'extract_table', enabled: true, selector: '', selectorKey: 'result_table', skipRows: 0, note: 'Đọc bảng kết quả' }
+    ],
+    Module_PhieuBanLoi: [
+      { name: 'Mở tab Lịch sử mua bán', type: 'click', enabled: true, selectorKey: 'pbl_history_tab', timeout: 8000, delayAfter: 1500, note: 'Mở tab Lịch sử mua bán' },
+      { name: 'Điền ghi chú *thất bại', type: 'fill_input', enabled: true, selectorKey: 'search_input', value: '*thất bại', clearFirst: true, timeout: 8000, delayAfter: 300, note: 'Lọc giao dịch thất bại' },
+      { name: 'Chờ Passkey CRM', type: 'pause_user', enabled: true, value: 'Bấm Tìm kiếm & xác thực Passkey rồi bấm Tiếp tục...', tone: 'red', note: 'Chờ Passkey CRM' },
+      { name: 'Mở CPBackend Tickets', type: 'navigate', enabled: true, value: 'https://brand.cpbackend.com/brand-bo/tickets', delayAfter: 3000, note: 'Mở CPBackend Tickets' },
+      { name: 'Chờ tra cứu CPBackend', type: 'pause_user', enabled: true, value: 'Dán mã vé vào CPBackend, tìm kiếm xong rồi bấm Tiếp tục...', tone: 'amber', note: 'Chờ tra cứu CPBackend' },
+      { name: 'Đọc bảng CPBackend', type: 'extract_table', enabled: true, selector: 'table', skipRows: 0, note: 'Đọc bảng kết quả CPBackend' }
+    ],
+    Module_Hu: [
+      { name: 'Điền ngày Từ/Đến (Admin)', type: 'fill_date', enabled: true, dateMode: 'from_to', dateOnly: false, delayAfter: 400, note: 'Điền khoảng thời gian' },
+      { name: 'Chờ lọc & Passkey (Hũ)', type: 'pause_user', enabled: true, value: 'Xác nhận bộ lọc Hũ & Passkey rồi bấm Tiếp tục...', tone: 'red', note: 'Chờ Passkey' },
+      { name: 'Trích xuất bảng Hũ (lọc Nổ hũ/Jackpot)', type: 'extract_table', enabled: true, selectorKey: 'hu_betlog_table', revealCopy: true, filterCol: 2, filterContains: 'nổ hũ|jackpot', note: 'Lọc cột 3 chứa Nổ hũ hoặc Jackpot' }
+    ],
     Module_WL_ByDay: [
-      { name: 'Chọn nhóm Game By Day', type: 'click', enabled: true, selector: 'input[name="group_by"][value="game_by_day"]', timeout: 8000, delayAfter: 500, note: 'Chọn nhóm theo Game By Day' },
+      { name: 'Chọn nhóm Game By Day', type: 'click_radio', enabled: true, selectorKey: 'wl_group_by_game_day', timeout: 8000, delayAfter: 500, note: 'Chọn nhóm theo Game By Day' },
       { name: 'Chọn Brand', type: 'select_brand', enabled: true, selectorKey: 'brand_select', dropdownMode: 'auto', clearExistingTags: true, delayAfter: 400, note: 'Chọn Brand (186/592)' },
       { name: 'Điền khoảng ngày', type: 'fill_date', enabled: true, selectorKey: 'date_range_input', dateMode: 'range', delayAfter: 500, note: 'Điền khoảng ngày' },
       { name: 'Bấm Tìm kiếm', type: 'submit', enabled: true, selectorKey: 'submit_btn', unlockDisabled: true, delayAfter: 500, note: 'Bấm tìm kiếm' },
       { name: 'Xác nhận bảng WL ByDay', type: 'pause_user', enabled: true, value: 'Kiểm tra bảng WL ByDay rồi bấm Tiếp tục...', tone: 'amber', note: 'Chờ xác nhận bảng' },
       { name: 'Trích xuất bảng WL ByDay', type: 'extract_table', enabled: true, selector: '', selectorKey: 'result_table', skipRows: 0, note: 'Đọc bảng kết quả' }
     ],
-    Module_PhieuBanLoi: [
-      { name: 'Mở tab Lịch sử mua bán', type: 'click', enabled: true, selector: 'span.ml5', timeout: 8000, delayAfter: 1500, note: 'Mở tab Lịch sử mua bán' },
-      { name: 'Điền ghi chú *thất bại', type: 'fill_input', enabled: true, selector: 'input[name="key"]', selectorKey: 'search_input', value: '*thất bại', clearFirst: true, timeout: 8000, delayAfter: 300, note: 'Lọc giao dịch thất bại' },
-      { name: 'Chờ Passkey CRM', type: 'pause_user', enabled: true, value: 'Bấm Tìm kiếm & xác thực Passkey rồi bấm Tiếp tục...', tone: 'red', note: 'Chờ Passkey CRM' },
-      { name: 'Mở CPBackend Tickets', type: 'navigate', enabled: true, value: 'https://brand.cpbackend.com/brand-bo/tickets', delayAfter: 3000, note: 'Mở CPBackend Tickets' },
-      { name: 'Chờ tra cứu CPBackend', type: 'pause_user', enabled: true, value: 'Dán mã vé vào CPBackend, tìm kiếm xong rồi bấm Tiếp tục...', tone: 'amber', note: 'Chờ tra cứu CPBackend' },
-      { name: 'Đọc bảng CPBackend', type: 'extract_table', enabled: true, selector: 'table', skipRows: 0, note: 'Đọc bảng kết quả CPBackend' }
+    Module_LodeBM: [
+      { name: 'Điền ngày Từ/Đến (Admin)', type: 'fill_date', enabled: true, dateMode: 'from_to', dateOnly: false, delayAfter: 400, note: 'Điền ngày Lô Đề BM' },
+      { name: 'Chọn Provider / Sảnh', type: 'select_provider', enabled: true, selectorKey: 'provider_select', value: '', delayAfter: 500, onError: 'continue', note: 'Chọn Provider nếu cần' },
+      { name: 'Chờ tải bảng Lô Đề BM', type: 'pause_user', enabled: true, value: 'Xác nhận bảng Lô Đề BM rồi bấm Tiếp tục...', tone: 'amber', note: 'Chờ bảng tải' },
+      { name: 'Trích xuất bảng Lô Đề BM', type: 'extract_table', enabled: true, selectorKey: 'result_table', revealCopy: true, note: 'Đọc bảng Lô Đề BM' }
+    ],
+    Module_LodeLSC: [
+      { name: 'Điền ngày Từ/Đến (Admin)', type: 'fill_date', enabled: true, dateMode: 'from_to', dateOnly: false, delayAfter: 400, note: 'Điền ngày Lô Đề LSC' },
+      { name: 'Chờ tải bảng Lô Đề LSC', type: 'pause_user', enabled: true, value: 'Xác nhận bảng Lô Đề LSC rồi bấm Tiếp tục...', tone: 'amber', note: 'Chờ bảng tải' },
+      { name: 'Trích xuất bảng Lô Đề LSC', type: 'extract_table', enabled: true, selectorKey: 'result_table', revealCopy: true, note: 'Đọc bảng Lô Đề LSC' }
+    ],
+    Module_Custom_Data: [
+      { name: 'Nhập UID cần tra cứu', type: 'fill_input', enabled: true, selectorKey: 'cd_search_input', value: '{input_item}', clearFirst: true, delayAfter: 300, note: 'Điền UID' },
+      { name: 'Bấm Tìm kiếm User', type: 'click', enabled: true, selectorKey: 'cd_search_btn', delayAfter: 1200, note: 'Tìm kiếm User' },
+      { name: 'Chờ link chi tiết User', type: 'wait', enabled: true, selectorKey: 'cd_detail_link', waitMode: 'appear', timeout: 10000, delayAfter: 400, note: 'Đợi kết quả tìm kiếm' },
+      { name: 'Trích xuất link chi tiết', type: 'extract_selector', enabled: true, selectorKey: 'cd_detail_link', attr: 'href', extractMode: 'single', note: 'Lấy href trang chi tiết' }
     ],
     Module_Aff_ID: [
       { name: 'Chờ tải bảng Aff ID', type: 'pause_user', enabled: true, value: 'Xác nhận bảng Aff ID đã tải xong rồi bấm Tiếp tục...', tone: 'amber', note: 'Chờ tải trang' },
@@ -363,9 +579,13 @@
     ],
     Module_User_Analytics: [
       { name: 'Chờ tải User Analytics', type: 'pause_user', enabled: true, value: 'Xác nhận bảng User Analytics đã tải xong rồi bấm Tiếp tục...', tone: 'amber', note: 'Chờ tải trang' },
-      { name: 'Trích xuất bảng User Analytics', type: 'extract_table', enabled: true, selector: '#user-deposit-aff-id-table', selectorKey: 'result_table', skipRows: 0, note: 'Đọc bảng User Analytics' }
+      { name: 'Trích xuất bảng User Analytics', type: 'extract_table', enabled: true, selectorKey: 'ua_deposit_table', skipRows: 0, note: 'Đọc bảng User Analytics' }
     ]
   };
+
+  for (const mid of ['Module_PhieuBanLoi', 'Module_Hu', 'Module_LodeBM', 'Module_LodeLSC']) {
+    DEFAULT_MODULE_STEPS[mid].splice(mid === 'Module_PhieuBanLoi' ? 1 : 0, 0, { name: 'Chọn Branch (Admin)', type: 'select_brand', enabled: true, selectorKey: 'brand_select_admin', dropdownMode: 'admin', delayAfter: 500, onError: 'pause' });
+  }
 
   for (const [mid, m] of Object.entries(DEFAULT_MODULES)) {
     if (!m.brandOverrides) m.brandOverrides = {};
@@ -393,6 +613,8 @@
   const TRANSFORM_RULES = {};
   const CUSTOM_DOMAINS = [];
   const GLOBAL_SELECTORS = clone(DEFAULT_GLOBAL_SELECTORS);
+
+  const DELETED_SELECTORS = [];
 
   const configObj = {
     STORAGE_KEY,
@@ -426,17 +648,12 @@
     if (Array.isArray(next)) target.push(...clone(next));
   }
 
-  /**
-   * Đồng bộ hóa 1 nguồn sự thật giữa Brands, Sheets, Module Output và Brand Overrides.
-   */
   function syncIntegrity(brandsObj, brandOrderArr, sheetsArr, modulesObj) {
-    // 1. Chuẩn hóa brandOrder
     const validBrandIds = Object.keys(brandsObj);
     const nextBrandOrder = (Array.isArray(brandOrderArr) ? brandOrderArr : [])
       .filter((id) => !!brandsObj[id])
       .concat(validBrandIds.filter((id) => !(Array.isArray(brandOrderArr) && brandOrderArr.includes(id))));
 
-    // 2. Đồng bộ Sheets <-> Brands
     const validSheetIds = new Set(sheetsArr.map((s) => s.id));
     for (const s of sheetsArr) {
       if (s.brandId && !brandsObj[s.brandId]) s.brandId = '';
@@ -467,7 +684,6 @@
       }
     }
 
-    // 3. Đồng bộ Module Output & Brand Overrides
     for (const m of Object.values(modulesObj)) {
       if (!m.output) {
         m.output = { type: 'google_sheets', sheetFileId: '', sheetName: m.sheet || '', writeMode: 'APPEND', valueInputOption: 'USER_ENTERED' };
@@ -504,6 +720,14 @@
         m.steps = clone(DEFAULT_MODULES[mid].steps);
       }
     }
+    for (const [id, b] of Object.entries(BRANDS)) {
+      if (b.adminBranchCode === undefined) b.adminBranchCode = (DEFAULT_BRANDS[id] && DEFAULT_BRANDS[id].adminBranchCode) || '';
+    }
+    const pbl = MODULES.Module_PhieuBanLoi;
+    if (pbl && pbl.host === 'admin' && !pbl.customUrl) {
+      pbl.host = 'custom';
+      pbl.customUrl = DEFAULT_MODULES.Module_PhieuBanLoi.customUrl;
+    }
     const modOrder = Array.isArray(cfg.moduleOrder) && cfg.moduleOrder.length
       ? cfg.moduleOrder.filter((id) => !!MODULES[id]).concat(Object.keys(MODULES).filter((id) => !cfg.moduleOrder.includes(id)))
       : Object.keys(MODULES);
@@ -512,13 +736,16 @@
     replaceObject(TRANSFORM_RULES, cfg.transformRules || {});
     replaceArray(CUSTOM_DOMAINS, Array.isArray(cfg.customDomains) ? cfg.customDomains : []);
 
-    // Hợp nhất các Global Selector mới từ preset nếu user chưa có
+    // Hợp nhất các Global Selector mới từ preset mà không làm mất tùy chỉnh của người dùng
     const mergedGlobal = clone(DEFAULT_GLOBAL_SELECTORS);
     if (cfg.globalSelectors && typeof cfg.globalSelectors === 'object') {
-      replaceObject(GLOBAL_SELECTORS, cfg.globalSelectors);
-    } else {
-      replaceObject(GLOBAL_SELECTORS, mergedGlobal);
+      Object.assign(mergedGlobal, clone(cfg.globalSelectors));
     }
+    replaceArray(DELETED_SELECTORS, cfg.deletedSelectors || []);
+    DELETED_SELECTORS.forEach((k) => delete mergedGlobal[k]);
+    const adm = mergedGlobal.brand_select_admin;
+    if (adm) ['matchName', 'matchOption'].forEach((k) => { if (adm[k] === undefined) adm[k] = DEFAULT_GLOBAL_SELECTORS.brand_select_admin[k]; });
+    replaceObject(GLOBAL_SELECTORS, mergedGlobal);
 
     const syncedBrandOrder = syncIntegrity(BRANDS, cfg.brandOrder || DEFAULT_BRAND_ORDER, SHEETS, MODULES);
     replaceArray(BRAND_ORDER, syncedBrandOrder);
@@ -542,7 +769,7 @@
         syncIntegrity(BRANDS, BRAND_ORDER, SHEETS, MODULES);
       }
     } catch (e) {
-      console.warn('[ZIPAUTO Config] Không thể đọc storage:', e);
+      console.warn('[ZIPAUTO Studio Config] Không thể đọc storage:', e);
     }
     return configObj;
   }
@@ -562,6 +789,7 @@
       transformRules: clone(nextCfg.transformRules || TRANSFORM_RULES),
       customDomains: clone(nextCfg.customDomains || CUSTOM_DOMAINS),
       globalSelectors: clone(nextCfg.globalSelectors || GLOBAL_SELECTORS),
+      deletedSelectors: clone(nextCfg.deletedSelectors || DELETED_SELECTORS),
       cpbackendTicketsUrl: nextCfg.cpbackendTicketsUrl || configObj.CPBACKEND_TICKETS_URL
     };
     clean.brandOrder = syncIntegrity(clean.brands, clean.brandOrder, clean.sheets, clean.modules);
@@ -598,13 +826,11 @@
       transformRules: TRANSFORM_RULES,
       customDomains: CUSTOM_DOMAINS,
       globalSelectors: GLOBAL_SELECTORS,
+      deletedSelectors: DELETED_SELECTORS,
       cpbackendTicketsUrl: configObj.CPBACKEND_TICKETS_URL
     });
   }
 
-  /**
-   * Hợp nhất cấu hình Module mặc định + Ghi đè riêng cho Brand (brandOverrides[brandId]).
-   */
   function resolveModuleConfig(moduleId, brandId) {
     const base = MODULES[moduleId];
     if (!base) return null;
@@ -617,10 +843,6 @@
     });
   }
 
-  /**
-   * Giải mã đầy đủ cấu hình DOM theo 3 tầng:
-   * Tầng 1 (Step) -> Tầng 2 (Brand) -> Tầng 3 (Toàn cục).
-   */
   function resolveDomConfig(stepOrSel, brandId) {
     const selectors = [];
     const push = (sel) => {
@@ -671,7 +893,10 @@
     const nth = Number(pick(stepOrSel.nth, bEntry && bEntry.nth, gEntry && gEntry.nth, 0)) || 0;
     const waitUntil = String(pick(stepOrSel.waitUntil, visibleOnly ? 'visible' : 'present'));
 
-    return { selectors, timeout, attr, visibleOnly, nth, waitUntil };
+    const m = (k) => String(pick(stepOrSel[k], bEntry && bEntry[k], gEntry && gEntry[k], ''));
+    const match = { name: m('matchName'), option: m('matchOption'), placeholder: m('matchPlaceholder') };
+
+    return { selectors, timeout, attr, visibleOnly, nth, waitUntil, match };
   }
 
   function resolveSelectors(stepOrSel, brandId) {

@@ -11,7 +11,9 @@
       if (!(await Z.checkIsScraperTab())) return;
 
       const modDef = ZIPAUTO_CONFIG.resolveModuleConfig(task.module, task.brand);
-      const useCustomSteps = modDef && Array.isArray(modDef.steps) && modDef.steps.length > 0 && (!modDef.builtin || modDef.useCustomSteps);
+      // Module có script riêng tự đọc Custom Steps (giữ logic CPBackend), không chạy qua custom-flow engine.
+      const selfHandled = ['Module_PhieuBanLoi'].includes(task.module) && !!Z.modules[task.module];
+      const useCustomSteps = !selfHandled && modDef && Array.isArray(modDef.steps) && modDef.steps.length > 0 && (!modDef.builtin || modDef.useCustomSteps);
       const handler = useCustomSteps ? null : Z.modules[task.module];
 
       if (!handler && !(modDef && Z.runCustomFlow)) {

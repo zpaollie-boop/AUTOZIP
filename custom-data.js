@@ -607,6 +607,7 @@
                   await sleep(300);
                   customFillDates(rg.from, rg.to);
               }
+              await Z.selectAdminBrand(Z.adminBrandCode(ts.brand));
               await sleep(600);
               btnView.click();
 

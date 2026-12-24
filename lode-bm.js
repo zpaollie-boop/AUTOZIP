@@ -113,9 +113,9 @@
           await sleep(500);
 
           // 2. Chọn Brand (186/592) qua multiselect dropdown
-          if (brandSelectCode(taskState.brand)) {
-              Z.setStatus(`[Lô Đề BM] Chọn brand ${brandSelectCode(taskState.brand)}...`);
-              await selectMultiselectOption(brandSelectCode(taskState.brand), 12000);
+          if (Z.adminBrandCode(taskState.brand)) {
+              Z.setStatus(`[Lô Đề BM] Chọn brand ${Z.adminBrandCode(taskState.brand)}...`);
+              await selectMultiselectOption(Z.adminBrandCode(taskState.brand), 12000);
               await sleep(400);
           }
 

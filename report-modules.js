@@ -1,9 +1,18 @@
 /**
- * 4 module báo cáo có cùng khung: [chuẩn bị form] -> chọn brand -> điền ngày -> submit -> chờ user -> đọc bảng -> gửi Sheets.
- * NRU (01), WL Day (02), MB Day (03), WL ByDay (10). Chỉ khác phần `prepare`, tên sheet và bộ chọn nút submit.
+ * ZIPAUTO Studio v3.2 — 4 module báo cáo có cùng khung:
+ * NRU (01), WL Day (02), MB Day (03), WL ByDay (10).
+ * Đồng bộ 100% CSS Selector qua ZIPAUTO_CONFIG.resolveSelectors.
  */
 (function (Z) {
-  const { state, sleep, checkAppStates, setPaused, setStatus, waitForElement, sendDataToBackEnd, finalizeModuleAndContinue } = Z;
+  const {
+    state, sleep, checkAppStates, setPaused, setStatus,
+    waitForElement, querySelectorFirst, sendDataToBackEnd, finalizeModuleAndContinue
+  } = Z;
+
+  const getSels = (key, fallback = []) => {
+    const resolved = ZIPAUTO_CONFIG.resolveSelectors(key, state.brandId);
+    return resolved.length ? resolved : fallback;
+  };
 
   function createReportModule({ label, sheet, prepare, wideSubmit }) {
     return async function run(taskState) {
@@ -12,7 +21,9 @@
       setStatus(`[${label}] Đang chuẩn bị form báo cáo...`);
 
       if (prepare) await prepare(taskState);
-      await waitForElement('input[name="date_range"], input.date-range, input[name="date"], #btnSubmit, .btn-primary', 15000).catch(() => {});
+      const readySels = getSels('date_range_input', ['input[name="date_range"]', 'input.date-range', 'input[name="date"]'])
+        .concat(getSels('submit_btn', ['#btnSubmit', '.btn-primary']));
+      await waitForElement(readySels, 15000).catch(() => {});
       await sleep(400);
 
       await Z.selectBrandIfNeeded(taskState.brand, label);
@@ -52,16 +63,19 @@
     };
   }
 
-  const NRU_RADIO = ['input#group-by-time[value="time"]', 'input#group-by-time', 'input[name="group_by"][value="time"]', 'input[name="groupby"][value="time"]', 'input[value="time"]'];
+  const NRU_RADIO_FALLBACK = [
+    'input#group-by-time[value="time"]', 'input#group-by-time',
+    'input[name="group_by"][value="time"]', 'input[name="groupby"][value="time"]', 'input[value="time"]'
+  ];
 
   Z.registerModule('Module_NRU', createReportModule({
     label: 'NRU', sheet: 'WH_NRU', wideSubmit: true,
     async prepare() {
-      let radio = null;
-      for (const sel of NRU_RADIO) { radio = document.querySelector(sel); if (radio) break; }
+      const sels = getSels('nru_group_by_time', NRU_RADIO_FALLBACK);
+      let radio = querySelectorFirst(sels);
       if (radio) { await Z.clickRadio(radio, 500); return; }
-      await waitForElement('input#group-by-time, input[value="time"], input[name="group_by"]', 10000).catch(() => {});
-      await Z.clickRadio(document.querySelector('input#group-by-time, input[value="time"]'), 500);
+      radio = await waitForElement(sels, 10000).catch(() => null);
+      if (radio) await Z.clickRadio(radio, 500);
     }
   }));
 
@@ -71,9 +85,9 @@
   Z.registerModule('Module_WL_ByDay', createReportModule({
     label: 'WL ByDay', sheet: 'WH_WL_ByDay',
     async prepare() {
-      const sel = 'input[name="group_by"][value="game_by_day"]';
-      await waitForElement(sel, 10000).catch(() => {});
-      await Z.clickRadio(document.querySelector(sel), 500);
+      const sels = getSels('wl_group_by_game_day', ['input[name="group_by"][value="game_by_day"]']);
+      const radio = await waitForElement(sels, 10000).catch(() => querySelectorFirst(sels));
+      if (radio) await Z.clickRadio(radio, 500);
     }
   }));
 })(ZIPAUTO);

@@ -101,7 +101,37 @@ chrome.storage.onChanged.addListener((changes, area) => {
 
 chrome.tabs.onRemoved.addListener((tabId) => { S.onTabRemoved(tabId); });
 
+/** Chạy trong MAIN world của trang CRM để dùng được jQuery/Select2 của chính trang. */
+function setBrandInPage(selectors, value) {
+  const norm = (s) => String(s || '').trim().toLowerCase();
+  for (const sel of selectors) {
+    let done = false;
+    let nodes = [];
+    try { nodes = document.querySelectorAll(sel); } catch (_) {}
+    for (const el of nodes) {
+      if (el.tagName !== 'SELECT') continue;
+      const opt = Array.from(el.options).find((o) => norm(o.value) === norm(value) || norm(o.textContent) === norm(value));
+      if (!opt) continue;
+      if (el.multiple) Array.from(el.options).forEach((o) => { o.selected = o === opt; });
+      else el.value = opt.value;
+      el.dispatchEvent(new Event('input', { bubbles: true }));
+      el.dispatchEvent(new Event('change', { bubbles: true }));
+      if (window.jQuery) window.jQuery(el).trigger({ type: 'select2:select', params: { data: { id: opt.value, text: opt.text, element: opt } } });
+      done = true;
+    }
+    if (done) return true;
+  }
+  return false;
+}
+
 const HANDLERS = {
+  SET_ADMIN_BRAND: async (req, sender) => {
+    const [r] = await chrome.scripting.executeScript({
+      target: { tabId: sender.tab.id, frameIds: [sender.frameId || 0] },
+      world: 'MAIN', func: setBrandInPage, args: [req.selectors, req.value]
+    });
+    return { success: true, ok: !!(r && r.result) };
+  },
   VERIFY_SCRAPER_TAB: (req, sender) => S.verifyTab(sender.tab ? sender.tab.id : null),
   START_MULTI_SCRAPING: (req) => S.start(req.payload),
   PAUSE_SCRAPING: async () => { await S.pause(); return { success: true }; },

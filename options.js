@@ -1,9 +1,9 @@
 /**
- * ZIPAUTO v3.1 — Settings Studio Controller.
+ * ZIPAUTO Studio v3.3 — Settings Studio Controller.
  * 1. Sắp xếp thứ tự Brand trên UI (brandOrder)
- * 2. Tab Quản lý DOM đủ 3 tầng (Tầng 1 Step -> Tầng 2 Brand -> Tầng 3 Toàn cục) + toàn bộ DOM Extension
+ * 2. Tab Quản lý DOM đủ 3 tầng (Tầng 1 Step -> Tầng 2 Brand -> Tầng 3 Toàn cục) + toàn bộ DOM Studio
  * 3. Flows, URL & Steps hỗ trợ ghi đè theo từng Brand (brandOverrides)
- * 4. Cài đặt sâu chi tiết theo từng loại bước (tên bước, điều kiện, lỗi/retry, tham số chuyên biệt)
+ * 4. Cài đặt sâu chi tiết theo từng loại bước (gồm select_provider, select_option, click_radio & lọc cột extract_table)
  * 5. Đồng bộ 2 chiều File Google Sheets <-> Brand <-> Module Output
  */
 document.addEventListener('DOMContentLoaded', async () => {
@@ -12,9 +12,9 @@ document.addEventListener('DOMContentLoaded', async () => {
   let cfg = ZIPAUTO_CONFIG.getSnapshot();
   if (!Array.isArray(cfg.brandOrder) || !cfg.brandOrder.length) cfg.brandOrder = Object.keys(cfg.brands);
   let selectedFlowId = cfg.moduleOrder[0] || null;
-  let selectedFlowBrand = 'DEFAULT'; // 'DEFAULT' hoặc brandId
+  let selectedFlowBrand = 'DEFAULT';
   let selectedDataModId = cfg.moduleOrder[0] || null;
-  let domScope = 'GLOBAL'; // 'GLOBAL' | 'BRAND:<id>' | 'STEP:<moduleId>'
+  let domScope = 'GLOBAL';
 
   const $ = (id) => document.getElementById(id);
   const toastEl = $('toast');
@@ -47,7 +47,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   });
 
   // =========================================================================
-  // TAB 1: BRAND & DOMAIN (CÓ SẮP XẾP THỨ TỰ + ĐỒNG BỘ FILE SHEET)
+  // TAB 1: BRAND & DOMAIN
   // =========================================================================
   function renderBrands() {
     syncLocalIntegrity();
@@ -77,7 +77,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         <div class="grid-4">
           <label class="field"><span>Mã ID</span><input class="input mono b-id" value="${esc(b.id)}" disabled /></label>
           <label class="field"><span>Tên hiển thị</span><input class="input b-label" value="${esc(b.label)}" /></label>
-          <label class="field"><span>Select Code (Branch)</span><input class="input mono b-select" value="${esc(b.selectCode || '')}" placeholder="Để trống nếu mặc định" /></label>
+          <label class="field"><span>Select Code (Report)</span><input class="input mono b-select" value="${esc(b.selectCode || '')}" placeholder="Để trống nếu mặc định" /></label>
           <label class="field"><span>File Sheet mặc định (đồng bộ Tab Sheets)</span><select class="input b-sheet-file">${sheetOptionsHtml(b.defaultSheetFileId)}</select></label>
         </div>
         <div class="grid-3">
@@ -85,7 +85,8 @@ document.addEventListener('DOMContentLoaded', async () => {
           <label class="field"><span>Admin Domain (adminHost)</span><input class="input mono b-admin" value="${esc(b.adminHost || '')}" placeholder="https://..." /></label>
           <label class="field"><span>Spreadsheet ID trực tiếp (đồng bộ 2 chiều)</span><input class="input mono b-sheet-id" value="${esc(b.defaultSheetId || '')}" placeholder="123h_LEG..." /></label>
         </div>
-        <div class="grid-2">
+        <div class="grid-3">
+          <label class="field"><span>Branch Code Admin</span><input class="input mono b-adminbranch" value="${esc(b.adminBranchCode || '')}" placeholder="Trống = dùng Select Code" /></label>
           <label class="field"><span>Ticket Prefix (CPBackend)</span><input class="input mono b-prefix" value="${esc(b.ticketPrefix || '')}" /></label>
           <label class="field"><span>Plus Ticket Prefix</span><input class="input mono b-plus" value="${esc(b.plusTicketPrefix || '')}" /></label>
         </div>`;
@@ -100,12 +101,12 @@ document.addEventListener('DOMContentLoaded', async () => {
       });
       bind('.b-label', 'label');
       bind('.b-select', 'selectCode');
+      bind('.b-adminbranch', 'adminBranchCode');
       bind('.b-report', 'reportHost');
       bind('.b-admin', 'adminHost');
       bind('.b-prefix', 'ticketPrefix');
       bind('.b-plus', 'plusTicketPrefix');
 
-      // Đồng bộ 2 chiều: chọn File Sheet ở Brand
       card.querySelector('.b-sheet-file').addEventListener('change', (e) => {
         const fid = e.target.value;
         b.defaultSheetFileId = fid;
@@ -121,7 +122,6 @@ document.addEventListener('DOMContentLoaded', async () => {
         renderOutputMapping();
       });
 
-      // Đồng bộ 2 chiều: gõ Spreadsheet ID trực tiếp ở Brand
       card.querySelector('.b-sheet-id').addEventListener('input', (e) => {
         const sid = e.target.value.trim();
         b.defaultSheetId = sid;
@@ -137,7 +137,6 @@ document.addEventListener('DOMContentLoaded', async () => {
         renderOutputMapping();
       });
 
-      // Sắp xếp thứ tự Brand
       card.querySelector('.b-up').addEventListener('click', () => {
         if (bi <= 0) return;
         [cfg.brandOrder[bi - 1], cfg.brandOrder[bi]] = [cfg.brandOrder[bi], cfg.brandOrder[bi - 1]];
@@ -185,7 +184,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     const sheetId = `sheet_${cleanId}_${Date.now().toString(36)}`;
     cfg.sheets.push({ id: sheetId, name: `Sheet Brand ${cleanId}`, spreadsheetId: '', brandId: cleanId, desc: '' });
     cfg.brands[cleanId] = {
-      id: cleanId, label: `Brand ${cleanId}`, selectCode: '',
+      id: cleanId, label: `Brand ${cleanId}`, selectCode: '', adminBranchCode: '',
       ticketPrefix: '', plusTicketPrefix: '', defaultSheetFileId: sheetId, defaultSheetId: '',
       reportHost: 'https://', adminHost: 'https://',
       selectors: {}
@@ -209,7 +208,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   });
 
   // =========================================================================
-  // TAB 2: QUẢN LÝ DOM & CSS SELECTOR ĐỦ 3 TẦNG (STEP -> BRAND -> TOÀN CỤC)
+  // TAB 2: QUẢN LÝ DOM & CSS SELECTOR ĐỦ 3 TẦNG
   // =========================================================================
   function renderSelectorKeyDatalist() {
     const dl = $('selector-keys-datalist');
@@ -289,7 +288,6 @@ document.addEventListener('DOMContentLoaded', async () => {
     const catFilter = $('dom-cat-filter').value || '';
     const hint = $('dom-scope-hint');
 
-    // --- TẦNG 1: STEP SCOPE ---
     if (domScope.startsWith('STEP:')) {
       const modId = domScope.slice(5);
       const m = cfg.modules[modId];
@@ -314,7 +312,13 @@ document.addEventListener('DOMContentLoaded', async () => {
               <strong>${esc(s.name || s.note || s.type)}</strong>
               <span class="badge tier-step">Tầng 1: Step (${esc(s.type)})</span>
             </div>
-            <button type="button" class="btn sm d-goto-flow">Mở trong Tab Flows →</button>
+            <div class="btn-row">
+              <button type="button" class="btn sm danger d-reset-step-dom" title="Khôi phục DOM bước này về mặc định">↺ Mặc định bước</button>
+              <button type="button" class="btn sm d-up" ${si === 0 ? 'disabled' : ''}>↑</button>
+              <button type="button" class="btn sm d-down" ${si === steps.length - 1 ? 'disabled' : ''}>↓</button>
+              <button type="button" class="btn sm danger d-del-step">✕ Xóa bước</button>
+              <button type="button" class="btn sm d-goto-flow">Mở trong Tab Flows →</button>
+            </div>
           </div>
           <div class="grid-3">
             <label class="field"><span>CSS Selector Chính (Tầng 1)</span><input class="input mono ds-sel" value="${esc(s.selector || '')}" placeholder="#id, .class..." /></label>
@@ -342,6 +346,14 @@ document.addEventListener('DOMContentLoaded', async () => {
         const markCustom = () => { if (m.builtin) m.useCustomSteps = true; };
         const refresh = () => { card.querySelector('.chain-preview').innerHTML = buildChainPreview(s, s.selectorKey, cfg.brandOrder[0]); };
 
+        const redraw = () => { markCustom(); renderDomScopeSelect(); renderDomManager(); renderFlowEditor(); };
+        const move = (d) => { [steps[si], steps[si + d]] = [steps[si + d], steps[si]]; redraw(); };
+        card.querySelector('.d-up').addEventListener('click', () => move(-1));
+        card.querySelector('.d-down').addEventListener('click', () => move(1));
+        card.querySelector('.d-del-step').addEventListener('click', () => {
+          if (!confirm(`Xóa bước #${si + 1}?`)) return;
+          steps.splice(si, 1); redraw();
+        });
         card.querySelector('.ds-sel').addEventListener('input', (e) => { s.selector = e.target.value.trim(); markCustom(); refresh(); });
         card.querySelector('.ds-key').addEventListener('input', (e) => { s.selectorKey = e.target.value.trim(); markCustom(); refresh(); });
         card.querySelector('.ds-attr').addEventListener('input', (e) => { s.attr = e.target.value.trim(); markCustom(); });
@@ -350,6 +362,23 @@ document.addEventListener('DOMContentLoaded', async () => {
         card.querySelector('.ds-wu').addEventListener('change', (e) => { s.waitUntil = e.target.value; markCustom(); });
         card.querySelector('.ds-vis').addEventListener('change', (e) => { s.visibleOnly = e.target.checked; markCustom(); });
         card.querySelector('.ds-bak').addEventListener('input', (e) => { s.backupSelectors = splitLines(e.target.value); markCustom(); refresh(); });
+        card.querySelector('.d-reset-step-dom').addEventListener('click', () => {
+          const defMod = ZIPAUTO_CONFIG.DEFAULTS.MODULES[modId];
+          const defStep = defMod && Array.isArray(defMod.steps) ? defMod.steps[si] : null;
+          if (!defStep) return toast('Bước này không có cấu hình mặc định gốc.', false);
+          Object.assign(s, {
+            selector: defStep.selector || '',
+            selectorKey: defStep.selectorKey || '',
+            backupSelectors: JSON.parse(JSON.stringify(defStep.backupSelectors || [])),
+            timeout: defStep.timeout || 10000,
+            attr: defStep.attr || '',
+            nth: defStep.nth || 0,
+            visibleOnly: !!defStep.visibleOnly,
+            waitUntil: defStep.waitUntil || 'present'
+          });
+          renderDomManager();
+          toast(`Đã khôi phục DOM mặc định cho Bước #${si + 1}.`);
+        });
         card.querySelector('.d-goto-flow').addEventListener('click', () => {
           selectedFlowId = modId;
           selectedFlowBrand = 'DEFAULT';
@@ -364,7 +393,6 @@ document.addEventListener('DOMContentLoaded', async () => {
       return;
     }
 
-    // --- TẦNG 2 (BRAND) HOẶC TẦNG 3 (TOÀN CỤC) ---
     const isGlobal = domScope === 'GLOBAL';
     const brandId = isGlobal ? null : domScope.slice(6);
     const brandObj = brandId ? cfg.brands[brandId] : null;
@@ -372,7 +400,7 @@ document.addEventListener('DOMContentLoaded', async () => {
 
     if (hint) {
       hint.innerHTML = isGlobal
-        ? `Đang chỉnh sửa <strong>Tầng 3 (Toàn cục)</strong> — chứa toàn bộ <strong>${Object.keys(cfg.globalSelectors).length}</strong> DOM Selector của Extension.`
+        ? `Đang chỉnh sửa <strong>Tầng 3 (Toàn cục)</strong> — chứa toàn bộ <strong>${Object.keys(cfg.globalSelectors).length}</strong> DOM Selector của ZIPAUTO Studio.`
         : `Đang chỉnh sửa <strong>Tầng 2 — Ghi đè cho Brand "${esc(brandObj.label || brandObj.id)}"</strong>. Chỉ những Key bật ghi đè mới chạy ưu tiên trước Tầng Toàn cục.`;
     }
 
@@ -409,6 +437,7 @@ document.addEventListener('DOMContentLoaded', async () => {
           <div class="btn-row">
             ${!isGlobal && !bEntry ? '<button type="button" class="btn sm primary d-enable-ovr">+ Ghi đè cho Brand này</button>' : ''}
             ${!isGlobal && bEntry ? '<button type="button" class="btn sm danger d-clear-ovr">↺ Bỏ ghi đè</button>' : ''}
+            ${isGlobal && ZIPAUTO_CONFIG.DEFAULTS.GLOBAL_SELECTORS[key] ? '<button type="button" class="btn sm d-reset-key" title="Khôi phục DOM Key này về mặc định">↺ Mặc định</button>' : ''}
             ${isGlobal ? '<button type="button" class="btn sm danger d-del-key">✕ Xóa Key</button>' : ''}
           </div>
         </div>
@@ -421,6 +450,7 @@ document.addEventListener('DOMContentLoaded', async () => {
               <option value="form" ${cat === 'form' ? 'selected' : ''}>Form / Ngày / Nút</option>
               <option value="table" ${cat === 'table' ? 'selected' : ''}>Bảng &amp; Trạng thái tải</option>
               <option value="security" ${cat === 'security' ? 'selected' : ''}>Bảo mật / Phiên / OTP</option>
+              <option value="modules" ${cat === 'modules' ? 'selected' : ''}>Các Module Nghiệp Vụ (01–16)</option>
               <option value="custom_data" ${cat === 'custom_data' ? 'selected' : ''}>Module 13 (Custom Data)</option>
               <option value="custom" ${cat === 'custom' ? 'selected' : ''}>Tùy biến (Custom)</option>
             </select>
@@ -436,6 +466,8 @@ document.addEventListener('DOMContentLoaded', async () => {
             <label class="field"><span>Chỉ số phần tử (nth)</span><input type="number" class="input mono d-nth" value="${esc(activeEntry.nth || 0)}" min="0" ${!isGlobal && !bEntry ? 'disabled' : ''} /></label>
             <label class="check-field" style="margin-top:20px"><input type="checkbox" class="d-vis" ${activeEntry.visibleOnly ? 'checked' : ''} ${!isGlobal && !bEntry ? 'disabled' : ''} /> Chỉ lấy phần tử hiển thị</label>
           </div>
+          <span class="muted">Nhận diện select mục tiêu</span>
+          <div class="grid-3" style="margin-bottom:8px"><label class="field"><span>Thuộc tính name</span><input class="input mono d-mname" value="${esc(activeEntry.matchName || '')}" placeholder="vd: branch" ${!isGlobal && !bEntry ? 'disabled' : ''}/></label><label class="field"><span>Option mặc định (value hoặc chữ)</span><input class="input mono d-mopt" value="${esc(activeEntry.matchOption || '')}" placeholder="vd: AC183423" ${!isGlobal && !bEntry ? 'disabled' : ''}/></label><label class="field"><span>Placeholder</span><input class="input mono d-mph" value="${esc(activeEntry.matchPlaceholder || '')}" placeholder="vd: Aff Id" ${!isGlobal && !bEntry ? 'disabled' : ''}/></label></div>
           <label class="field">
             <span>Backup CSS Selectors (mỗi dòng 1 selector)</span>
             <textarea class="input mono d-bak" rows="2" ${!isGlobal && !bEntry ? 'disabled' : ''}>${esc((activeEntry.backups || []).join('\n'))}</textarea>
@@ -449,9 +481,18 @@ document.addEventListener('DOMContentLoaded', async () => {
       if (isGlobal) {
         card.querySelector('.d-label').addEventListener('input', (e) => { gEntry.label = e.target.value; renderSelectorKeyDatalist(); });
         card.querySelector('.d-cat').addEventListener('change', (e) => { gEntry.category = e.target.value; });
+        const btnResetKey = card.querySelector('.d-reset-key');
+        if (btnResetKey) btnResetKey.addEventListener('click', () => {
+          const defEntry = ZIPAUTO_CONFIG.DEFAULTS.GLOBAL_SELECTORS[key];
+          if (!defEntry) return;
+          cfg.globalSelectors[key] = JSON.parse(JSON.stringify(defEntry));
+          renderDomManager();
+          toast(`Đã khôi phục DOM Key "${key}" về mặc định.`);
+        });
         card.querySelector('.d-del-key').addEventListener('click', () => {
           if (!confirm(`Xóa DOM Key "${key}"?`)) return;
           delete cfg.globalSelectors[key];
+          cfg.deletedSelectors = [...new Set([...(cfg.deletedSelectors || []), key])];
           renderDomScopeSelect(); renderDomManager();
         });
       } else {
@@ -460,7 +501,8 @@ document.addEventListener('DOMContentLoaded', async () => {
           brandObj.selectors[key] = {
             primary: gEntry.primary || '', backups: [...(gEntry.backups || [])],
             timeout: gEntry.timeout != null ? gEntry.timeout : 10000,
-            attr: gEntry.attr || '', visibleOnly: !!gEntry.visibleOnly, nth: gEntry.nth || 0
+            attr: gEntry.attr || '', visibleOnly: !!gEntry.visibleOnly, nth: gEntry.nth || 0,
+            matchName: gEntry.matchName || '', matchOption: gEntry.matchOption || '', matchPlaceholder: gEntry.matchPlaceholder || ''
           };
           renderBrands(); renderDomScopeSelect(); renderDomManager();
         });
@@ -473,6 +515,8 @@ document.addEventListener('DOMContentLoaded', async () => {
 
       if (isGlobal || bEntry) {
         const target = isGlobal ? gEntry : bEntry;
+        [['.d-mname', 'matchName'], ['.d-mopt', 'matchOption'], ['.d-mph', 'matchPlaceholder']].forEach(([c, k]) =>
+          card.querySelector(c).addEventListener('input', (e) => { target[k] = e.target.value.trim(); }));
         card.querySelector('.d-pri').addEventListener('input', (e) => { target.primary = e.target.value.trim(); refreshPreview(); });
         card.querySelector('.d-bak').addEventListener('input', (e) => { target.backups = splitLines(e.target.value); refreshPreview(); });
         card.querySelector('.d-timeout').addEventListener('input', (e) => { target.timeout = Number(e.target.value) || 0; });
@@ -496,6 +540,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     if (!key || !key.trim()) return;
     const clean = key.trim().replace(/\s+/g, '_');
     if (!cfg.globalSelectors) cfg.globalSelectors = {};
+    cfg.deletedSelectors = (cfg.deletedSelectors || []).filter((k) => k !== clean);
     if (!cfg.globalSelectors[clean]) {
       cfg.globalSelectors[clean] = { label: clean, category: 'custom', primary: '', backups: [], timeout: 10000, attr: '', visibleOnly: false, nth: 0 };
     }
@@ -512,10 +557,43 @@ document.addEventListener('DOMContentLoaded', async () => {
     toast(`Đã thêm DOM Key "${clean}".`);
   });
 
+  $('btn-reset-all-dom').addEventListener('click', () => {
+    if (domScope === 'GLOBAL') {
+      if (!confirm('Khôi phục toàn bộ DOM Tầng 3 (Toàn cục) về mặc định ZIPAUTO Studio?')) return;
+      cfg.globalSelectors = JSON.parse(JSON.stringify(ZIPAUTO_CONFIG.DEFAULTS.GLOBAL_SELECTORS));
+      cfg.deletedSelectors = [];
+      renderDomScopeSelect();
+      renderDomManager();
+      toast('Đã khôi phục toàn bộ DOM Toàn cục về mặc định.');
+    } else if (domScope.startsWith('BRAND:')) {
+      const bid = domScope.slice(6);
+      const b = cfg.brands[bid];
+      if (!b) return;
+      if (!confirm(`Xóa toàn bộ ghi đè DOM Tầng 2 của Brand "${b.label || bid}" để dùng lại mặc định Toàn cục?`)) return;
+      b.selectors = {};
+      renderBrands();
+      renderDomScopeSelect();
+      renderDomManager();
+      toast(`Đã khôi phục DOM Brand "${b.label || bid}" về mặc định Toàn cục.`);
+    } else if (domScope.startsWith('STEP:')) {
+      const modId = domScope.slice(5);
+      const defMod = ZIPAUTO_CONFIG.DEFAULTS.MODULES[modId];
+      if (!defMod) return toast('Flow tùy biến này không có bộ bước mặc định gốc.', false);
+      if (!confirm(`Khôi phục toàn bộ DOM & bước Tầng 1 của "${cfg.modules[modId].name}" về mặc định?`)) return;
+      cfg.modules[modId].steps = JSON.parse(JSON.stringify(defMod.steps || []));
+      cfg.modules[modId].useCustomSteps = false;
+      renderDomScopeSelect();
+      renderDomManager();
+      renderFlowEditor();
+      toast(`Đã khôi phục DOM & các bước của "${cfg.modules[modId].name}" về mặc định.`);
+    }
+  });
+
   $('btn-seed-dom-presets').addEventListener('click', () => {
     const defaults = ZIPAUTO_CONFIG.DEFAULTS.GLOBAL_SELECTORS;
     if (!cfg.globalSelectors) cfg.globalSelectors = {};
     let added = 0;
+    cfg.deletedSelectors = [];
     for (const [k, v] of Object.entries(defaults)) {
       if (!cfg.globalSelectors[k]) {
         cfg.globalSelectors[k] = JSON.parse(JSON.stringify(v));
@@ -524,17 +602,20 @@ document.addEventListener('DOMContentLoaded', async () => {
     }
     renderDomScopeSelect();
     renderDomManager();
-    toast(added ? `Đã nạp bổ sung ${added} DOM Key chuẩn của Extension.` : 'Đã có đầy đủ toàn bộ DOM Key chuẩn.');
+    toast(added ? `Đã nạp bổ sung ${added} DOM Key chuẩn của ZIPAUTO Studio.` : 'Đã có đầy đủ toàn bộ DOM Key chuẩn.');
   });
 
   // =========================================================================
-  // TAB 3: FLOWS, URL, PATH, QUERY & STEPS (BRAND OVERRIDES + DEEP STEPS)
+  // TAB 3: FLOWS, URL, PATH, QUERY & STEPS
   // =========================================================================
   const STEP_TYPES = [
     { v: 'wait', l: 'Chờ (wait selector / ổn định / ms)' },
     { v: 'click', l: 'Click phần tử (CSS selector)' },
+    { v: 'click_radio', l: 'Chọn Radio button (click_radio)' },
     { v: 'fill_input', l: 'Điền ô input (CSS selector + giá trị)' },
     { v: 'select_brand', l: 'Chọn Brand tự động (Multiselect/Select2)' },
+    { v: 'select_provider', l: 'Chọn / Xóa Provider (Select2)' },
+    { v: 'select_option', l: 'Chọn giá trị thẻ <select> (Native)' },
     { v: 'fill_date', l: 'Điền ngày tự động (Range / Single / From-To)' },
     { v: 'submit', l: 'Bấm nút Submit / Tìm kiếm' },
     { v: 'pause_user', l: 'Tạm dừng chờ người dùng xác nhận' },
@@ -580,12 +661,30 @@ document.addEventListener('DOMContentLoaded', async () => {
                   <option value="auto" ${(s.dropdownMode || 'auto') === 'auto' ? 'selected' : ''}>Tự động nhận diện (Khuyên dùng)</option>
                   <option value="multiselect" ${s.dropdownMode === 'multiselect' ? 'selected' : ''}>Custom Multiselect (.multiselect-dropdown)</option>
                   <option value="select2" ${s.dropdownMode === 'select2' ? 'selected' : ''}>Select2 truyền thống</option>
+                  <option value="admin" ${s.dropdownMode === 'admin' ? 'selected' : ''}>Admin &lt;select&gt; + Select2 (brand_select_admin)</option>
                   <option value="native" ${s.dropdownMode === 'native' ? 'selected' : ''}>Thẻ &lt;select&gt; chuẩn HTML</option>
                 </select>
               </label>
               <label class="check-field" style="margin-top:20px"><input type="checkbox" class="sp-cleartags" ${s.clearExistingTags !== false ? 'checked' : ''} /> Bỏ chọn tag Brand cũ đang gắn sẵn</label>
               <label class="check-field" style="margin-top:20px"><input type="checkbox" class="sp-exact" ${s.exactMatch ? 'checked' : ''} /> Khớp chính xác 100% tên Brand</label>
             </div>
+          </div>`;
+      case 'select_provider':
+        return `
+          <div class="step-subbox">
+            <div class="step-subbox-title">Chi tiết chọn Provider / Sảnh (Select2)</div>
+            <label class="check-field"><input type="checkbox" class="sp-clearprov" ${s.clearProvider ? 'checked' : ''} /> Xóa Provider đang chọn (để trống ô Giá trị = chọn Tất cả)</label>
+          </div>`;
+      case 'select_option':
+        return `
+          <div class="step-subbox">
+            <div class="step-subbox-title">Chi tiết chọn thẻ &lt;select&gt;</div>
+            <label class="field" style="max-width:280px"><span>Khớp giá trị theo</span>
+              <select class="input sp-matchby">
+                <option value="text" ${(s.matchBy || 'text') === 'text' ? 'selected' : ''}>Văn bản hiển thị (text)</option>
+                <option value="value" ${s.matchBy === 'value' ? 'selected' : ''}>Thuộc tính value</option>
+              </select>
+            </label>
           </div>`;
       case 'fill_date': {
         const dm = s.dateMode || (s.single ? 'single' : 'range');
@@ -656,6 +755,11 @@ document.addEventListener('DOMContentLoaded', async () => {
                 <label class="check-field"><input type="checkbox" class="sp-footer" ${s.includeFooter ? 'checked' : ''} /> Lấy cả dòng tfoot</label>
               </div>
             </div>
+            <div class="grid-3" style="margin-top:8px">
+              <label class="field"><span>Nhãn chèn cột đầu (rowPrefix)</span><input class="input mono sp-rowprefix" value="${esc(s.rowPrefix || '')}" placeholder="vd: Tong Mua, Internal Ban, Nạp..." /></label>
+              <label class="field"><span>Lọc dòng theo cột (index từ 0)</span><input type="number" class="input mono sp-filtercol" value="${esc(s.filterCol != null ? s.filterCol : 0)}" min="0" /></label>
+              <label class="field"><span>Chỉ giữ dòng chứa từ khóa (ngăn cách |)</span><input class="input mono sp-filtercontains" value="${esc(s.filterContains || '')}" placeholder="vd: nổ hũ|jackpot" /></label>
+            </div>
           </div>`;
       case 'extract_selector':
         return `
@@ -672,6 +776,7 @@ document.addEventListener('DOMContentLoaded', async () => {
               <label class="field"><span>Nối thành 1 ô bằng</span><input class="input mono sp-join" value="${esc(s.joinWith || '')}" placeholder="Trống = nhiều cột" /></label>
               <label class="field"><span>Giá trị mặc định nếu rỗng</span><input class="input mono sp-defval" value="${esc(s.defaultValue || '')}" placeholder="vd: 0" /></label>
             </div>
+            <label class="field" style="margin-top:8px;max-width:340px"><span>Nhãn chèn cột đầu (rowPrefix, tùy chọn)</span><input class="input mono sp-rowprefix" value="${esc(s.rowPrefix || '')}" placeholder="vd: UID_Info" /></label>
           </div>`;
       case 'navigate':
         return `
@@ -691,9 +796,16 @@ document.addEventListener('DOMContentLoaded', async () => {
     on('.sp-scroll', 'change', (e) => { s.scrollIntoView = e.target.checked; });
     on('.sp-clear', 'change', (e) => { s.clearFirst = e.target.checked; });
     on('.sp-enter', 'change', (e) => { s.pressEnter = e.target.checked; });
-    on('.sp-ddmode', 'change', (e) => { s.dropdownMode = e.target.value; });
+    on('.sp-ddmode', 'change', (e) => {
+      s.dropdownMode = e.target.value;
+      if (s.dropdownMode === 'admin') s.selectorKey = 'brand_select_admin';
+      else if (s.selectorKey === 'brand_select_admin') s.selectorKey = 'brand_select';
+      const k = card.querySelector('.s-selkey'); if (k) k.value = s.selectorKey || '';
+    });
     on('.sp-cleartags', 'change', (e) => { s.clearExistingTags = e.target.checked; });
     on('.sp-exact', 'change', (e) => { s.exactMatch = e.target.checked; });
+    on('.sp-clearprov', 'change', (e) => { s.clearProvider = e.target.checked; });
+    on('.sp-matchby', 'change', (e) => { s.matchBy = e.target.value; });
     on('.sp-datemode', 'change', (e) => { s.dateMode = e.target.value; s.single = e.target.value === 'single'; });
     on('.sp-fromsel', 'input', (e) => { s.fromSelector = e.target.value.trim(); });
     on('.sp-tosel', 'input', (e) => { s.toSelector = e.target.value.trim(); });
@@ -707,6 +819,9 @@ document.addEventListener('DOMContentLoaded', async () => {
     on('.sp-cols', 'input', (e) => { s.cols = e.target.value.trim(); });
     on('.sp-reveal', 'change', (e) => { s.revealCopy = e.target.checked; });
     on('.sp-footer', 'change', (e) => { s.includeFooter = e.target.checked; });
+    on('.sp-rowprefix', 'input', (e) => { s.rowPrefix = e.target.value.trim(); });
+    on('.sp-filtercol', 'input', (e) => { s.filterCol = Number(e.target.value) || 0; });
+    on('.sp-filtercontains', 'input', (e) => { s.filterContains = e.target.value.trim(); });
     on('.sp-exmode', 'change', (e) => { s.extractMode = e.target.value; });
     on('.sp-regex', 'input', (e) => { s.regex = e.target.value; });
     on('.sp-join', 'input', (e) => { s.joinWith = e.target.value; });
@@ -815,6 +930,7 @@ document.addEventListener('DOMContentLoaded', async () => {
           ${!hasBrandOv ? `<div class="btn-row">
             <button type="button" class="btn sm" id="f-up" ${idx <= 0 ? 'disabled' : ''}>↑</button>
             <button type="button" class="btn sm" id="f-down" ${idx >= cfg.moduleOrder.length - 1 ? 'disabled' : ''}>↓</button>
+            ${baseMod.builtin ? '<button type="button" class="btn sm" id="f-reset-flow" title="Khôi phục toàn bộ Flow này (URL, Query, Sheet, Steps) về mặc định">↺ Mặc định Flow</button>' : ''}
             <button type="button" class="btn sm" id="f-dup">❐ Nhân bản</button>
             <button type="button" class="btn sm danger" id="f-del">✕ Xóa</button>
           </div>` : '<span class="badge tier-brand">Đang chỉnh bản ghi đè Brand</span>'}
@@ -898,6 +1014,16 @@ document.addEventListener('DOMContentLoaded', async () => {
         [cfg.moduleOrder[idx + 1], cfg.moduleOrder[idx]] = [cfg.moduleOrder[idx], cfg.moduleOrder[idx + 1]];
         renderFlowsList(); renderFlowEditor();
       });
+      if ($('f-reset-flow')) {
+        $('f-reset-flow').addEventListener('click', () => {
+          const defMod = ZIPAUTO_CONFIG.DEFAULTS.MODULES[selectedFlowId];
+          if (!defMod) return toast('Flow này không có cấu hình mặc định gốc.', false);
+          if (!confirm(`Khôi phục toàn bộ cấu hình của Flow "${baseMod.name}" (URL, Path, Query, Sheet, Steps) về mặc định?`)) return;
+          cfg.modules[selectedFlowId] = JSON.parse(JSON.stringify(defMod));
+          renderAll();
+          toast(`Đã khôi phục toàn bộ Flow "${defMod.name}" về mặc định.`);
+        });
+      }
       $('f-dup').addEventListener('click', () => {
         const newId = `Flow_${Date.now().toString(36)}`;
         const copy = JSON.parse(JSON.stringify(baseMod));
@@ -938,14 +1064,32 @@ document.addEventListener('DOMContentLoaded', async () => {
       else target.path = e.target.value.trim();
     });
 
-    // Query Params
     const qWrap = $('f-queries');
     queries.forEach((qStr, qi) => {
       const row = document.createElement('div');
       row.className = 'kv-row';
-      row.innerHTML = `<input class="input mono q-inp" value="${esc(qStr)}" placeholder="key=value" /><button type="button" class="btn sm danger">✕</button>`;
+      row.innerHTML = `
+        <input class="input mono q-inp" value="${esc(qStr)}" placeholder="key=value" />
+        <button type="button" class="btn sm q-up" ${qi === 0 ? 'disabled' : ''} title="Đưa lên">↑</button>
+        <button type="button" class="btn sm q-down" ${qi === queries.length - 1 ? 'disabled' : ''} title="Đưa xuống">↓</button>
+        <button type="button" class="btn sm q-ins" title="Chèn tham số ngay bên dưới">+</button>
+        <button type="button" class="btn sm danger q-del" title="Xóa tham số">✕</button>`;
       row.querySelector('.q-inp').addEventListener('input', (e) => { target.query[qi] = e.target.value.trim(); });
-      row.querySelector('button').addEventListener('click', () => { target.query.splice(qi, 1); renderFlowEditor(); });
+      row.querySelector('.q-up').addEventListener('click', () => {
+        if (qi <= 0) return;
+        [target.query[qi - 1], target.query[qi]] = [target.query[qi], target.query[qi - 1]];
+        renderFlowEditor();
+      });
+      row.querySelector('.q-down').addEventListener('click', () => {
+        if (qi >= target.query.length - 1) return;
+        [target.query[qi + 1], target.query[qi]] = [target.query[qi], target.query[qi + 1]];
+        renderFlowEditor();
+      });
+      row.querySelector('.q-ins').addEventListener('click', () => {
+        target.query.splice(qi + 1, 0, 'key=value');
+        renderFlowEditor();
+      });
+      row.querySelector('.q-del').addEventListener('click', () => { target.query.splice(qi, 1); renderFlowEditor(); });
       qWrap.appendChild(row);
     });
     $('f-add-query').addEventListener('click', () => {
@@ -954,7 +1098,6 @@ document.addEventListener('DOMContentLoaded', async () => {
       renderFlowEditor();
     });
 
-    // Steps chuyên sâu
     const sWrap = $('f-steps');
     if (!steps.length) sWrap.innerHTML = '<p class="muted">Chưa có bước nào. Bấm "+ Thêm bước" để xây dựng luồng.</p>';
 
@@ -962,7 +1105,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       const isOn = s.enabled !== false && !s.disabled;
       const card = document.createElement('div');
       card.className = `step-card${isOn ? '' : ' is-off'}`;
-      const opts = STEP_TYPES.map((t) => `<option value="${t.v}" ${s.type === t.v ? 'selected' : ''}>${t.l}</option>`).join('');
+      const opts = STEP_TYPES.map((t) => `<option value="${t.v}" ${s.type === t.v ? 'selected' : ''}>${esc(t.l)}</option>`).join('');
       const delayAfterVal = s.delayAfter !== undefined && s.delayAfter !== '' ? s.delayAfter : (s.ms != null ? s.ms : 400);
 
       card.innerHTML = `
@@ -975,10 +1118,11 @@ document.addEventListener('DOMContentLoaded', async () => {
             <input class="input s-note" style="flex:1;min-width:140px" value="${esc(s.note || '')}" placeholder="Mô tả / Ghi chú..." />
           </div>
           <div class="btn-row">
-            <button type="button" class="btn sm s-up" ${si === 0 ? 'disabled' : ''}>↑</button>
-            <button type="button" class="btn sm s-down" ${si === steps.length - 1 ? 'disabled' : ''}>↓</button>
+            <button type="button" class="btn sm s-up" ${si === 0 ? 'disabled' : ''} title="Đưa bước lên">↑</button>
+            <button type="button" class="btn sm s-down" ${si === steps.length - 1 ? 'disabled' : ''} title="Đưa bước xuống">↓</button>
+            <button type="button" class="btn sm s-ins" title="Chèn bước mới ngay bên dưới">+</button>
             <button type="button" class="btn sm s-dup" title="Nhân bản bước">❐</button>
-            <button type="button" class="btn sm danger s-del">✕</button>
+            <button type="button" class="btn sm danger s-del" title="Xóa bước">✕ Xóa</button>
           </div>
         </div>
 
@@ -1022,6 +1166,12 @@ document.addEventListener('DOMContentLoaded', async () => {
             <label class="field"><span>Chỉ chạy khi có Selector (tùy chọn)</span><input class="input mono s-condsel" value="${esc(s.conditionSelector || '')}" placeholder="vd: #formSearch" /></label>
             <label class="check-field" style="margin-top:20px"><input type="checkbox" class="s-vis" ${s.visibleOnly ? 'checked' : ''} /> Chỉ lấy phần tử đang hiển thị</label>
           </div>
+          <div class="grid-3" style="margin-bottom:8px">
+            <label class="field"><span>Nghỉ giữa các lần thử lại (ms)</span><input type="number" class="input mono s-rdelay" value="${esc(s.retryDelay || 800)}" min="0" /></label>
+            <label class="field"><span>Bỏ qua bước nếu đã có Selector</span><input class="input mono s-skipsel" value="${esc(s.skipIfSelector || '')}" /></label>
+            <label class="field"><span>Chỉ chạy cho Brand ID (vd: 186,592)</span><input class="input mono s-brands" value="${esc(s.onlyBrands || '')}" placeholder="Trống = mọi Brand" /></label>
+          </div>
+          <div class="grid-3" style="margin-bottom:8px"><label class="field"><span>Thuộc tính name</span><input class="input mono s-mname" value="${esc(s.matchName || '')}" placeholder="vd: branch" /></label><label class="field"><span>Option mặc định (value hoặc chữ)</span><input class="input mono s-mopt" value="${esc(s.matchOption || '')}" placeholder="vd: AC183423" /></label><label class="field"><span>Placeholder</span><input class="input mono s-mph" value="${esc(s.matchPlaceholder || '')}" placeholder="vd: Aff Id" /></label></div>
           <label class="field">
             <span>Backup CSS Selectors cho bước này (Tầng 1 — mỗi dòng 1 selector)</span>
             <textarea class="input mono s-backups" rows="2" placeholder=".selector-du-phong-1&#10;button[type=submit]">${esc((s.backupSelectors || []).join('\n'))}</textarea>
@@ -1060,6 +1210,8 @@ document.addEventListener('DOMContentLoaded', async () => {
       card.querySelector('.s-nth').addEventListener('input', (e) => { s.nth = Number(e.target.value) || 0; markCustom(); });
       card.querySelector('.s-condurl').addEventListener('input', (e) => { s.conditionUrl = e.target.value.trim(); markCustom(); });
       card.querySelector('.s-condsel').addEventListener('input', (e) => { s.conditionSelector = e.target.value.trim(); markCustom(); });
+      [['.s-rdelay', 'retryDelay'], ['.s-skipsel', 'skipIfSelector'], ['.s-brands', 'onlyBrands'], ['.s-mname', 'matchName'], ['.s-mopt', 'matchOption'], ['.s-mph', 'matchPlaceholder']].forEach(([c, k]) =>
+        card.querySelector(c).addEventListener('input', (e) => { s[k] = e.target.value.trim(); markCustom(); }));
       card.querySelector('.s-vis').addEventListener('change', (e) => { s.visibleOnly = e.target.checked; markCustom(); });
       card.querySelector('.s-backups').addEventListener('input', (e) => { s.backupSelectors = splitLines(e.target.value); markCustom(); });
 
@@ -1071,6 +1223,15 @@ document.addEventListener('DOMContentLoaded', async () => {
       card.querySelector('.s-down').addEventListener('click', () => {
         if (si >= target.steps.length - 1) return;
         [target.steps[si + 1], target.steps[si]] = [target.steps[si], target.steps[si + 1]];
+        markCustom(); renderFlowEditor();
+      });
+      card.querySelector('.s-ins').addEventListener('click', () => {
+        target.steps.splice(si + 1, 0, {
+          name: `Bước mới ${si + 2}`, type: 'wait', enabled: true,
+          selector: '', selectorKey: '', backupSelectors: [],
+          timeout: 10000, delayBefore: 0, delayAfter: 500, onError: 'continue',
+          waitUntil: 'present', nth: 0, visibleOnly: false, attr: '', note: ''
+        });
         markCustom(); renderFlowEditor();
       });
       card.querySelector('.s-dup').addEventListener('click', () => {
@@ -1286,7 +1447,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   });
 
   // =========================================================================
-  // TAB 5: OUTPUT & FILE SHEETS (ĐỒNG BỘ 2 CHIỀU VỚI BRAND & FLOWS)
+  // TAB 5: OUTPUT & FILE SHEETS
   // =========================================================================
   function renderSheets() {
     const wrap = $('sheets-list');
@@ -1310,7 +1471,6 @@ document.addEventListener('DOMContentLoaded', async () => {
       });
       row.querySelector('.s-sid').addEventListener('input', (e) => {
         s.spreadsheetId = e.target.value.trim();
-        // Đồng bộ ngược về mọi Brand đang trỏ vào File Sheet này
         for (const b of Object.values(cfg.brands)) {
           if (b.defaultSheetFileId === s.id || b.id === s.brandId) {
             b.defaultSheetId = s.spreadsheetId;
@@ -1427,7 +1587,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     const blob = new Blob([JSON.stringify(cfg, null, 2)], { type: 'application/json' });
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
-    a.download = `zipauto-config-${new Date().toISOString().slice(0, 10)}.json`;
+    a.download = `zipauto-studio-config-${new Date().toISOString().slice(0, 10)}.json`;
     a.click();
     toast('Đã tải xuống file sao lưu JSON.');
   });
@@ -1438,7 +1598,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     try {
       const parsed = JSON.parse(await file.text());
       if (!parsed || typeof parsed !== 'object' || !parsed.brands || !parsed.modules) {
-        throw new Error('File JSON không đúng định dạng cấu hình ZIPAUTO.');
+        throw new Error('File JSON không đúng định dạng cấu hình ZIPAUTO Studio.');
       }
       await ZIPAUTO_CONFIG.saveUserConfig(parsed);
       cfg = ZIPAUTO_CONFIG.getSnapshot();
@@ -1460,16 +1620,19 @@ document.addEventListener('DOMContentLoaded', async () => {
     toast('Đã xóa mật khẩu CPBackend đã lưu.');
   });
 
-  $('btn-reset-default').addEventListener('click', async () => {
-    if (!confirm('Khôi phục toàn bộ Brands, DOM Selectors, Flows, Rules và Sheets về mặc định v3.1?')) return;
+  async function resetAllSettings() {
+    if (!confirm('Khôi phục TOÀN BỘ Brands, DOM Selectors (3 tầng), Flows, Transform Rules và Sheets về mặc định ZIPAUTO Studio v3.3?')) return;
     cfg = await ZIPAUTO_CONFIG.resetUserConfig();
     selectedFlowId = cfg.moduleOrder[0] || null;
     selectedFlowBrand = 'DEFAULT';
     selectedDataModId = cfg.moduleOrder[0] || null;
     domScope = 'GLOBAL';
     renderAll();
-    toast('Đã khôi phục cấu hình mặc định!');
-  });
+    toast('✓ Đã khôi phục toàn bộ cấu hình về mặc định!');
+  }
+
+  $('btn-reset-default').addEventListener('click', resetAllSettings);
+  if ($('btn-reset-all-sidebar')) $('btn-reset-all-sidebar').addEventListener('click', resetAllSettings);
 
   $('btn-save-all').addEventListener('click', async () => {
     try {
@@ -1477,7 +1640,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       cfg = ZIPAUTO_CONFIG.getSnapshot();
       chrome.runtime.sendMessage({ action: 'SYNC_CUSTOM_DOMAINS' }, () => {});
       renderAll();
-      toast('✓ Đã đồng bộ & lưu toàn bộ cấu hình thành công!');
+      toast('✓ Đã đồng bộ & lưu toàn bộ cấu hình ZIPAUTO Studio!');
     } catch (err) {
       toast('Lỗi lưu cấu hình: ' + err.message, false);
     }
